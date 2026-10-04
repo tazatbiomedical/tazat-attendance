@@ -429,10 +429,13 @@
     <div id="crewByDept"></div>
 
     <label style="margin-top:20px;">Daily Records → Excel</label>
+    <div class="roster-row">
+      <input type="date" id="specificDayPicker" style="flex:1;">
+      <button class="small-btn" style="margin-top:0;" onclick="exportSpecificDayExcel()">Download Day</button>
+    </div>
     <button class="small-btn" onclick="exportAllDaysExcel()">Export All Days (one workbook, one tab per day)</button>
-    <div id="dailyExportWrap" class="loading">Loading dates…</div>
 
-    <label style="margin-top:20px;">Completed Shifts (In/Out paired, with hours)</label>
+    <label style="margin-top:20px;">Completed Shifts (In/Out paired, with hours) — This Month</label>
     <button class="small-btn" onclick="exportCSV()">Export Full Summary (CSV)</button>
     <div id="logTableWrap" class="loading">Loading log…</div>
   </div>
@@ -1479,12 +1482,23 @@ async function forcePunchOut(empId, empName){
 async function loadLog(){
   const wrap = document.getElementById('logTableWrap');
   wrap.innerHTML = '<div class="loading">Loading log…</div>';
-  if(!apiConfigured()){ wrap.innerHTML = '<div class="loading">Google Sheet not connected yet.</div>'; document.getElementById('dailyExportWrap').innerHTML=''; return; }
+  if(!apiConfigured()){ wrap.innerHTML = '<div class="loading">Google Sheet not connected yet.</div>'; return; }
   const log = await apiCall({action:'getAttendance'}) || [];
-  cachedLog = log;
-  if(log.length === 0){ wrap.innerHTML = '<div class="loading">No completed shifts yet.</div>'; document.getElementById('dailyExportWrap').innerHTML = '<div class="loading">No completed shifts yet.</div>'; return; }
+  cachedLog = log; // full history kept here for exports (specific-day / all-days / CSV)
+
+  // On-screen table only shows the CURRENT month — keeps this list from growing forever.
+  // Nothing is deleted from the Sheet; this is just what's displayed.
+  const now = new Date();
+  const curMonth = now.getMonth(), curYear = now.getFullYear();
+  const thisMonthLog = log.filter(r=>{
+    const parts = (r.date||'').split('/'); // dd/MM/yyyy
+    if(parts.length < 3) return false;
+    return (parseInt(parts[1],10)-1) === curMonth && parseInt(parts[2],10) === curYear;
+  });
+
+  if(thisMonthLog.length === 0){ wrap.innerHTML = '<div class="loading">No completed shifts yet this month.</div>'; return; }
   let html = '<table style="table-layout:fixed;width:100%;"><tr><th style="width:11%;">Date</th><th style="width:13%;">Employee</th><th style="width:13%;">Type</th><th style="width:11%;">In</th><th style="width:11%;">Out</th><th style="width:7%;">Hrs</th><th style="width:11%;">Status</th><th style="width:23%;">Note</th></tr>';
-  log.forEach((r,idx)=>{
+  thisMonthLog.forEach((r,idx)=>{
     const badgeClass = r.workStatus === 'Completed' ? 'completed' : 'pending';
     const badge = r.workStatus ? `<span class="badge ${badgeClass}">${r.workStatus}</span>` : '—';
     const note = r.workNote || '—';
@@ -1496,7 +1510,6 @@ async function loadLog(){
   });
   html += '</table>';
   wrap.innerHTML = html;
-  renderDailyExport(log);
 }
 
 function groupByDate(summary){
@@ -1504,29 +1517,30 @@ function groupByDate(summary){
   summary.forEach(r=>{ const k = r.date || 'Unknown'; if(!groups[k]) groups[k]=[]; groups[k].push(r); });
   return groups;
 }
-function renderDailyExport(summary){
-  const wrap = document.getElementById('dailyExportWrap');
-  const groups = groupByDate(summary);
-  const dates = Object.keys(groups).sort((a,b)=>{
-    const [da,ma,ya]=a.split('/'); const [db,mb,yb]=b.split('/');
-    return new Date(yb,mb-1,db) - new Date(ya,ma-1,da);
-  });
-  wrap.innerHTML = dates.map(dateKey=>{
-    const records = groups[dateKey];
-    const empCount = new Set(records.map(r=>r.empId)).size;
-    return `<div class="roster-item"><span><b>${dateKey}</b><br><span style="color:#888;">${records.length} shifts · ${empCount} employees</span></span><button class="small-btn" onclick="exportDayExcel('${dateKey}')">Export .xlsx</button></div>`;
-  }).join('');
-}
-function exportDayExcel(dateKey){
-  const summary = cachedLog || [];
-  const groups = groupByDate(summary);
-  const records = (groups[dateKey]||[]).slice().sort((a,b)=>a.empName.localeCompare(b.empName));
+
+function exportRowsToExcel(records, label){
   if(records.length === 0){ alert('No records for this date'); return; }
+  records = records.slice().sort((a,b)=>a.empName.localeCompare(b.empName));
   const rows = records.map(r=>({"Employee ID":r.empId,"Employee Name":r.empName,"Department":r.department,"Work Type":r.workType,"Punch In":r.inTime,"Punch Out":r.outTime,"Hours Worked":r.hoursWorked,"Work Status":r.workStatus||'',"Work Note":r.workNote||''}));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, dateKey.replace(/\//g,'-'));
-  XLSX.writeFile(wb, `TAZAT_Attendance_${dateKey.replace(/\//g,'-')}.xlsx`);
+  XLSX.utils.book_append_sheet(wb, ws, label.replace(/\//g,'-'));
+  XLSX.writeFile(wb, `TAZAT_Attendance_${label.replace(/\//g,'-')}.xlsx`);
+}
+
+function exportSpecificDayExcel(){
+  const picked = document.getElementById('specificDayPicker').value; // "YYYY-MM-DD"
+  if(!picked){ alert('Pick a date first'); return; }
+  const [py, pm, pd] = picked.split('-').map(Number);
+
+  const matches = (cachedLog || []).filter(r=>{
+    const parts = (r.date||'').split('/'); // d/M/yyyy or dd/MM/yyyy — either works with parseInt
+    if(parts.length < 3) return false;
+    return parseInt(parts[0],10) === pd && parseInt(parts[1],10) === pm && parseInt(parts[2],10) === py;
+  });
+
+  const dateLabel = `${pd}/${pm}/${py}`;
+  exportRowsToExcel(matches, dateLabel);
 }
 async function exportAllDaysExcel(){
   const summary = cachedLog || [];
