@@ -2,366 +2,585 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#7a1626">
 <title>TAZAT Biomedical - Attendance</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
 <style>
+  /* ============================================================
+     TAZAT Attendance — UI theme (layout + styles only).
+     All element IDs and the app script below are unchanged.
+     ============================================================ */
   :root{
+    /* brand (names kept: the app script uses these in inline styles) */
     --maroon:#7a1626;
     --maroon-dark:#5c0f1c;
     --gold:#c9a24b;
-    --gold-light:#e8d6a8;
+    --gold-light:#f3e7c6;
     --cream:#fdf8ee;
+    --brand-soft:#f9eef0;
+
+    /* surfaces + text */
+    --bg:#f3f5f9;
+    --card:#ffffff;
+    --text:#1f2430;
+    --muted:#6b7280;
+    --faint:#9ca3af;
+    --border:#e6e8ee;
+
+    /* states */
+    --green:#1f9d55;
+    --green-dark:#17834a;
+    --green-soft:#e8f6ee;
+    --red-soft:#fdecec;
+
+    --radius:14px;
+    --shadow:0 1px 2px rgba(16,24,40,.04), 0 2px 6px rgba(16,24,40,.05);
   }
   *{box-sizing:border-box;}
+  html{-webkit-text-size-adjust:100%;}
   body{
-    font-family:-apple-system, 'Segoe UI', Arial, Helvetica, sans-serif;
-    background:linear-gradient(160deg, #fdf8ee 0%, #f2ece1 55%, #ede6d8 100%);
     margin:0;
-    padding:0;
+    font-family:-apple-system, 'Segoe UI', Roboto, Arial, Helvetica, sans-serif;
+    background:var(--bg);
+    color:var(--text);
     min-height:100vh;
-    display:flex;
-    flex-direction:column;
-    align-items:center;
+    padding-bottom:calc(86px + env(safe-area-inset-bottom));
   }
-  header{
-    width:100%;
+
+  /* ---------- App bar ---------- */
+  .appbar{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid var(--border);}
+  .appbar-inner{max-width:560px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px;}
+  .brand-mark{
+    width:38px;height:38px;border-radius:11px;flex-shrink:0;
     background:linear-gradient(135deg, var(--maroon), var(--maroon-dark));
-    color:#fff;
-    padding:18px 20px;
-    text-align:center;
-    box-shadow:0 2px 12px rgba(122,22,38,0.25);
+    color:#fff;font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;
+    box-shadow:0 3px 8px rgba(122,22,38,.25);
   }
-  header h1{margin:0;font-size:17px;letter-spacing:0.5px;}
-  header p{margin:3px 0 0;font-size:11px;color:var(--gold);}
+  .brand-text h1{margin:0;font-size:15px;font-weight:800;letter-spacing:.3px;color:var(--text);}
+  .brand-text p{margin:2px 0 0;font-size:11px;color:var(--muted);}
 
-  #setupWarning{display:none;width:100%;max-width:480px;background:#fff3d6;color:#8a5a00;font-size:12px;padding:10px 16px;text-align:center;margin-top:10px;border-radius:6px;}
-
+  /* ---------- Bottom navigation (mobile) / top switcher (desktop) ---------- */
   .tabs{
-    display:flex;
-    width:100%;
-    max-width:480px;
-    margin-top:16px;
-    background:#fff;
-    border-radius:10px;
-    padding:4px;
-    box-shadow:0 2px 10px rgba(0,0,0,0.06);
+    position:fixed;left:0;right:0;bottom:0;z-index:60;
+    display:flex;justify-content:center;gap:8px;
+    background:#fff;border-top:1px solid var(--border);
+    padding:8px 16px calc(8px + env(safe-area-inset-bottom));
+    box-shadow:0 -4px 16px rgba(16,24,40,.06);
   }
   .tab{
-    flex:1;
-    text-align:center;
-    padding:9px;
-    background:transparent;
-    border-radius:8px;
-    font-size:12px;
-    font-weight:700;
-    color:#999;
-    cursor:pointer;
-    transition:all 0.2s ease;
+    flex:1;max-width:200px;display:flex;flex-direction:column;align-items:center;gap:3px;
+    padding:7px 8px;border-radius:12px;font-size:11px;font-weight:700;color:var(--faint);
+    cursor:pointer;user-select:none;
   }
-  .tab.active{
-    background:linear-gradient(135deg, var(--maroon), var(--maroon-dark));
-    color:#fff;
+  .tab svg{width:22px;height:22px;}
+  .tab.active{color:var(--maroon);background:var(--brand-soft);}
+
+  @media (min-width:900px){
+    body{padding-bottom:32px;}
+    .tabs{
+      position:sticky;top:63px;bottom:auto;z-index:40;
+      border-top:none;border-bottom:1px solid var(--border);box-shadow:none;padding:8px 16px;
+    }
+    .tab{flex-direction:row;justify-content:center;gap:8px;font-size:13px;max-width:180px;}
+    .tab svg{width:18px;height:18px;}
   }
 
-  .panel{
-    width:100%;
-    max-width:480px;
-    background:#fff;
-    padding:22px;
-    flex:1;
-    border-radius:14px;
-    margin-top:14px;
-    box-shadow:0 4px 18px rgba(0,0,0,0.06);
+  /* ---------- Page + cards ---------- */
+  .page{max-width:560px;margin:0 auto;padding:16px 16px 0;}
+  .panel{width:100%;}
+  .card{
+    background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:16px;margin-bottom:14px;
   }
+  .card-title{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:14px;font-weight:800;color:var(--text);}
+  .card-title .ic{width:28px;height:28px;border-radius:8px;background:var(--brand-soft);color:var(--maroon);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .card-title .ic svg{width:16px;height:16px;}
+  .card-sub{font-size:12px;color:var(--muted);margin:0 0 6px;}
 
-  label{display:block;font-size:12px;font-weight:700;color:#444;margin:12px 0 5px;}
+  #setupWarning{display:none;background:#fff6e0;color:#8a5a00;font-size:12px;padding:10px 14px;border-radius:10px;margin-bottom:14px;border:1px solid #f3e2b3;}
+
+  /* ---------- Form controls ---------- */
+  label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 6px;}
   select, input, textarea{
-    width:100%;padding:10px;border:1px solid #ccc;border-radius:6px;
-    font-size:14px;font-family:inherit;
+    width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:10px;
+    font-size:14px;font-family:inherit;background:#fff;color:var(--text);outline:none;
+    transition:border-color .15s ease, box-shadow .15s ease;
   }
-  textarea{resize:vertical;min-height:60px;}
+  select:focus, input:focus, textarea:focus{border-color:var(--maroon);box-shadow:0 0 0 3px rgba(122,22,38,.12);}
+  textarea{resize:vertical;min-height:70px;}
+  input[type=file]{padding:9px;background:#fafbfc;}
 
+  /* ---------- Status messages ---------- */
   .status-box{
-    margin-top:14px;padding:12px 14px;border-radius:10px;background:#f5f0e2;
-    font-size:12px;color:#555;line-height:1.5;transition:all 0.25s ease;
+    margin-top:12px;padding:10px 12px;border-radius:10px;background:#f5f6f8;
+    font-size:12.5px;color:var(--muted);line-height:1.45;transition:all .25s ease;
   }
-  .status-box.ok{
-    background:linear-gradient(135deg, #e7f5e9, #d9f0dd);color:#1e5c30;font-weight:700;
-    font-size:13px;padding:14px 16px;display:flex;align-items:center;gap:10px;
-    box-shadow:0 2px 10px rgba(47,143,78,0.15);
-  }
+  .status-box.ok{background:var(--green-soft);color:#14532d;font-weight:600;}
   .status-box.ok::before{
-    content:'';width:11px;height:11px;border-radius:50%;background:#2f8f4e;flex-shrink:0;
-    animation:pulseDot 1.6s infinite;
+    content:'';display:inline-block;vertical-align:middle;width:9px;height:9px;border-radius:50%;
+    background:var(--green);margin-right:8px;animation:pulseDot 1.6s infinite;
   }
+  .status-box.err{background:var(--red-soft);color:#991b1b;}
   @keyframes pulseDot{
-    0%{box-shadow:0 0 0 0 rgba(47,143,78,0.5);}
-    70%{box-shadow:0 0 0 8px rgba(47,143,78,0);}
-    100%{box-shadow:0 0 0 0 rgba(47,143,78,0);}
+    0%{box-shadow:0 0 0 0 rgba(31,157,85,.5);}
+    70%{box-shadow:0 0 0 8px rgba(31,157,85,0);}
+    100%{box-shadow:0 0 0 0 rgba(31,157,85,0);}
   }
-  .status-box.err{background:#fbe7e7;color:#8a1f1f;}
 
-  .btn-row{display:flex;gap:10px;margin-top:18px;}
+  /* ---------- Buttons ---------- */
   button{
-    padding:14px;border:none;border-radius:8px;font-size:15px;font-weight:700;
-    cursor:pointer;color:#fff;
+    padding:14px;border:none;border-radius:12px;font-size:15px;font-weight:700;font-family:inherit;
+    cursor:pointer;color:#fff;transition:transform .08s ease, background .15s ease, box-shadow .15s ease;
   }
-  .btn-in{background:#2f8f4e;flex:1;}
-  .btn-in:hover{background:#256b3c;}
-  .btn-out{background:var(--maroon);flex:1;}
+  button:active{transform:scale(.98);}
+  button:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none;}
+  .btn-row{display:flex;gap:10px;margin-top:16px;}
+  .btn-in{background:var(--green);flex:1;box-shadow:0 4px 12px rgba(31,157,85,.25);}
+  .btn-in:hover{background:var(--green-dark);}
+  .btn-out{background:var(--maroon);flex:1;box-shadow:0 4px 12px rgba(122,22,38,.25);}
   .btn-out:hover{background:var(--maroon-dark);}
-  button:disabled{opacity:0.5;cursor:not-allowed;}
+  #btnStartScan, #btnStopScan{min-height:56px;font-size:16px;border-radius:14px;margin-top:4px;}
 
-  .last-punch{margin-top:16px;font-size:12px;color:#666;text-align:center;}
-
-  #outDetails{display:none;margin-top:14px;padding:12px;background:var(--cream);border:1px dashed var(--gold);border-radius:8px;}
-  #outDetails.show{display:block;}
-
-  table{width:100%;border-collapse:collapse;font-size:11px;margin-top:10px;}
-  th, td{padding:6px 5px;border-bottom:1px solid #eee;text-align:left;vertical-align:top;}
-  th{background:var(--maroon);color:#fff;font-size:10px;}
-  .badge{display:inline-block;padding:2px 7px;border-radius:10px;font-size:9.5px;font-weight:700;}
-  .badge.completed{background:#e7f5e9;color:#256029;}
-  .badge.pending{background:#fff3d6;color:#8a5a00;}
   .small-btn{
-    padding:6px 10px;font-size:11px;border-radius:5px;background:var(--gold);color:var(--maroon-dark);
-    font-weight:700;border:none;cursor:pointer;margin-top:8px;width:auto;
+    padding:8px 12px;font-size:12px;border-radius:8px;font-weight:700;width:auto;margin-top:8px;
+    background:var(--brand-soft);color:var(--maroon);border:1px solid #efd9dd;cursor:pointer;
   }
-  .del-btn{background:#c94b4b;color:#fff;border:none;border-radius:4px;padding:4px 8px;font-size:10px;cursor:pointer;}
-  .roster-row{display:flex;gap:6px;margin-top:8px;}
-  .roster-row input, .roster-row select{flex:1;}
-  .roster-list{margin-top:10px;border:1px solid #eee;border-radius:6px;}
-  .roster-item{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;font-size:12px;border-bottom:1px solid #f2f2f2;}
-  .roster-item:last-child{border-bottom:none;}
-  .loading{text-align:center;color:#999;font-size:12px;padding:20px;}
-  .pin-gate{text-align:center;padding:30px 10px;}
-  .pin-gate input{max-width:160px;margin:12px auto;text-align:center;letter-spacing:4px;font-size:18px;}
+  .small-btn:hover{filter:brightness(.97);}
+  .del-btn{background:#fff;color:#c0392b;border:1px solid #f1c7c2;border-radius:8px;padding:7px 10px;font-size:11px;font-weight:700;cursor:pointer;}
 
-  .dept-header{
-    margin-top:18px;padding:8px 12px;background:linear-gradient(135deg, var(--maroon), var(--maroon-dark));
-    color:#fff;border-radius:8px;font-size:12px;font-weight:800;letter-spacing:0.3px;
-  }
+  .last-punch{margin:12px 0 0;font-size:12px;color:var(--muted);text-align:center;}
+  .last-punch:empty{display:none;}
 
-  /* Modal (greeting/thank-you/work-type picker) */
-  .modal-overlay{
-    position:fixed;inset:0;background:rgba(30,15,15,0.55);display:none;
-    align-items:center;justify-content:center;z-index:999;opacity:0;transition:opacity 0.25s ease;
-  }
-  .modal-overlay.show{display:flex;opacity:1;}
-  .modal-card{
-    background:#fff;border-radius:18px;padding:32px 26px;text-align:center;max-width:340px;
-    width:88%;box-shadow:0 20px 50px rgba(0,0,0,0.3);transform:scale(0.85);transition:transform 0.25s ease;
-  }
-  .modal-overlay.show .modal-card{transform:scale(1);}
-  .modal-icon{font-size:44px;margin-bottom:10px;}
-  .modal-title{font-size:19px;font-weight:800;color:var(--maroon-dark);margin-bottom:6px;}
-  .modal-sub{font-size:13px;color:#666;line-height:1.5;}
-  .worktype-btn{
-    display:block;width:100%;margin-top:10px;padding:14px;border-radius:10px;
-    background:linear-gradient(135deg, var(--maroon), var(--maroon-dark));color:#fff;
-    font-size:14px;font-weight:700;border:none;cursor:pointer;
-  }
-  .worktype-btn:hover{opacity:0.9;}
-
-  .scan-frame{position:absolute;top:14%;left:14%;right:14%;bottom:14%;pointer-events:none;z-index:5;}
-  .scan-frame .corner{position:absolute;width:24px;height:24px;border:3px solid var(--gold);}
-  .scan-frame .tl{top:0;left:0;border-right:none;border-bottom:none;border-radius:6px 0 0 0;}
-  .scan-frame .tr{top:0;right:0;border-left:none;border-bottom:none;border-radius:0 6px 0 0;}
-  .scan-frame .bl{bottom:0;left:0;border-right:none;border-top:none;border-radius:0 0 0 6px;}
-  .scan-frame .br{bottom:0;right:0;border-left:none;border-top:none;border-radius:0 0 6px 0;}
-  .scan-line{
-    position:absolute;left:14%;right:14%;top:14%;height:2px;
-    background:linear-gradient(90deg, transparent, #ff3b3b, transparent);z-index:5;
-    animation:scanSweep 2s ease-in-out infinite;
-  }
-  @keyframes scanSweep{0%{top:14%;}50%{top:82%;}100%{top:14%;}}
-  .torch-btn{position:absolute;bottom:10px;right:10px;width:auto;flex:none;background:rgba(0,0,0,0.5);color:#fff;padding:8px 12px;font-size:11px;border-radius:20px;z-index:6;}
-  .processing-text{display:inline-flex;align-items:center;gap:6px;}
-  .spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,0.4);border-top-color:#fff;border-radius:50%;animation:spin 0.7s linear infinite;}
-  @keyframes spin{to{transform:rotate(360deg);}}
-
+  /* ---------- Profile card ---------- */
   .emp-card{
-    display:none;align-items:center;gap:12px;padding:14px;
-    background:linear-gradient(135deg, #fff, #fdf8ee);border-radius:12px;margin-bottom:14px;
-    box-shadow:0 2px 10px rgba(0,0,0,0.05);
+    display:none;align-items:center;gap:12px;padding:16px;margin-bottom:14px;
+    background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);
   }
   .emp-card.show{display:flex;}
   .avatar-circle{
-    width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg, var(--maroon), var(--maroon-dark));
-    color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;flex-shrink:0;
+    width:52px;height:52px;border-radius:50%;flex-shrink:0;
+    background:linear-gradient(135deg, var(--maroon), var(--maroon-dark));
+    color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;
+    box-shadow:0 0 0 3px #fff, 0 0 0 5px var(--brand-soft);
   }
   .emp-card-info{flex:1;min-width:0;}
-  .emp-card-greet{font-size:12px;color:#888;}
-  .emp-card-name{font-size:15px;font-weight:800;color:var(--maroon-dark);}
-  .emp-card-id{display:inline-block;margin-top:2px;font-size:10px;font-weight:700;background:var(--gold-light);color:var(--maroon-dark);padding:2px 8px;border-radius:8px;}
-  .emp-card-date{text-align:right;font-size:11px;color:#888;flex-shrink:0;}
-  .emp-card-date b{display:block;font-size:12px;color:#444;}
+  .emp-card-greet{font-size:12px;color:var(--muted);}
+  .emp-card-name{font-size:16px;font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .emp-card-id{display:inline-block;margin-top:4px;font-size:10.5px;font-weight:700;background:var(--brand-soft);color:var(--maroon);padding:2px 8px;border-radius:999px;}
+  .emp-card-date{text-align:right;font-size:11px;color:var(--muted);flex-shrink:0;}
+  .emp-card-date b{display:block;font-size:12.5px;color:var(--text);}
 
+  /* ---------- Checked-in hero ---------- */
   .working-banner{
-    display:none;justify-content:space-between;align-items:center;
-    background:linear-gradient(135deg, #e7f5e9, #d9f0dd);border-radius:12px;padding:14px 16px;
-    margin-bottom:14px;box-shadow:0 2px 10px rgba(47,143,78,0.15);
+    display:none;align-items:center;gap:14px;padding:18px;margin-bottom:14px;color:#fff;
+    border-radius:var(--radius);background:linear-gradient(135deg, #22a45d, #137a42);
+    box-shadow:0 8px 22px rgba(31,157,85,.28);
   }
   .working-banner.show{display:flex;}
-  .working-banner .wb-left{display:flex;align-items:center;gap:8px;}
-  .working-banner .wb-dot{width:11px;height:11px;border-radius:50%;background:#2f8f4e;animation:pulseDot 1.6s infinite;}
-  .working-banner .wb-label{font-size:12px;font-weight:700;color:#1e5c30;}
-  .working-banner .wb-since{font-size:10.5px;color:#3d7a4d;}
+  .working-banner .wb-left{flex:1;min-width:0;}
+  .working-banner .wb-label{font-size:14px;font-weight:800;}
+  .working-banner .wb-since{font-size:11.5px;opacity:.85;margin-top:2px;}
   .working-banner .wb-timer{text-align:right;}
-  .working-banner .wb-timer b{display:block;font-size:15px;color:#1e5c30;}
-  .working-banner .wb-timer span{font-size:9.5px;color:#3d7a4d;}
+  .working-banner .wb-timer b{display:block;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.5px;}
+  .working-banner .wb-timer span{font-size:10.5px;opacity:.85;}
 
-  .radar-wrap{position:relative;width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
-  .radar-core{width:10px;height:10px;border-radius:50%;background:#2f8f4e;z-index:2;box-shadow:0 0 6px rgba(47,143,78,0.6);}
-  .radar-ring{position:absolute;top:50%;left:50%;width:10px;height:10px;border-radius:50%;background:rgba(47,143,78,0.45);transform:translate(-50%,-50%);animation:radarPulse 2s ease-out infinite;}
-  .radar-ring.r2{animation-delay:0.65s;}
+  .radar-wrap{position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .radar-core{width:12px;height:12px;border-radius:50%;background:#fff;z-index:2;box-shadow:0 0 8px rgba(255,255,255,.8);}
+  .radar-ring{position:absolute;top:50%;left:50%;width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.45);transform:translate(-50%,-50%);animation:radarPulse 2s ease-out infinite;}
+  .radar-ring.r2{animation-delay:.65s;}
   .radar-ring.r3{animation-delay:1.3s;}
-  @keyframes radarPulse{0%{width:10px;height:10px;opacity:0.55;}100%{width:38px;height:38px;opacity:0;}}
+  @keyframes radarPulse{0%{width:12px;height:12px;opacity:.6;}100%{width:44px;height:44px;opacity:0;}}
 
-  .activity-card{display:none;margin-top:16px;}
-  .activity-card.show{display:block;}
-  .activity-card h3{font-size:12px;color:#444;margin:0 0 10px;font-weight:700;}
-  .activity-item{display:flex;gap:10px;padding-bottom:14px;position:relative;}
-  .activity-item:not(:last-child)::before{content:'';position:absolute;left:9px;top:22px;bottom:0;width:2px;background:#eee;}
-  .activity-dot{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;flex-shrink:0;color:#fff;}
-  .activity-dot.in{background:#2f8f4e;}
-  .activity-dot.out{background:var(--maroon);}
-  .activity-title{font-size:12px;font-weight:700;color:#333;}
-  .activity-sub{font-size:10.5px;color:#888;margin-top:1px;}
-  .activity-time{font-size:10px;color:#aaa;margin-left:auto;white-space:nowrap;padding-left:8px;}
-
-  .visit-log-btn{width:100%;margin-top:14px;background:var(--gold);color:var(--maroon-dark);}
-  #visitForm{display:none;margin-top:12px;padding:14px;background:var(--cream);border:1px dashed var(--gold);border-radius:8px;}
+  /* ---------- Visits ---------- */
+  .visit-log-btn{
+    width:100%;margin-bottom:14px;background:#fff;color:var(--maroon);
+    border:1.5px dashed #d8aab3;box-shadow:none;
+  }
+  .visit-log-btn:hover{background:var(--brand-soft);}
+  #visitForm{display:none;}
   #visitForm.show{display:block;}
-  .visit-thumb{width:100%;max-height:160px;object-fit:cover;border-radius:8px;margin-top:8px;display:none;}
-  .visit-list-item{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #f2f2f2;align-items:center;}
-  .visit-list-item img{width:40px;height:40px;border-radius:6px;object-fit:cover;flex-shrink:0;}
-  .visit-list-item .vname{font-size:12px;font-weight:700;color:#333;}
-  .visit-list-item .vnote{font-size:10.5px;color:#888;}
+  .visit-thumb{width:100%;max-height:180px;object-fit:cover;border-radius:10px;margin-top:8px;display:none;}
+  .visit-list-item{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);align-items:center;}
+  .visit-list-item:last-child{border-bottom:none;}
+  .visit-list-item img{width:42px;height:42px;border-radius:8px;object-fit:cover;flex-shrink:0;}
+  .visit-list-item .vname{font-size:13px;font-weight:700;color:var(--text);}
+  .visit-list-item .vnote{font-size:11px;color:var(--muted);}
 
-  .admin-live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2f8f4e;margin-right:4px;animation:pulseDot 1.6s infinite;}
+  /* ---------- Punch-out details ---------- */
+  #outDetails{display:none;border-top:3px solid var(--maroon);}
+  #outDetails.show{display:block;}
 
-  .mini-loading{display:none;text-align:center;padding:14px;font-size:12px;color:#666;}
-  .mini-loading .spinner{border-top-color:var(--maroon);border-color:rgba(122,22,38,0.2);width:16px;height:16px;display:inline-block;vertical-align:middle;margin-right:8px;}
+  /* ---------- Activity timeline ---------- */
+  .activity-card{display:none;}
+  .activity-card.show{display:block;}
+  .activity-card h3{font-size:14px;font-weight:800;color:var(--text);margin:0 0 12px;}
+  .activity-item{display:flex;gap:12px;padding-bottom:16px;position:relative;}
+  .activity-item:last-child{padding-bottom:0;}
+  .activity-item:not(:last-child)::before{content:'';position:absolute;left:11px;top:26px;bottom:2px;width:2px;background:var(--border);}
+  .activity-dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;color:#fff;}
+  .activity-dot.in{background:var(--green);}
+  .activity-dot.out{background:var(--maroon);}
+  .activity-title{font-size:13px;font-weight:700;color:var(--text);}
+  .activity-sub{font-size:11.5px;color:var(--muted);margin-top:2px;}
+  .activity-time{font-size:11px;color:var(--faint);margin-left:auto;white-space:nowrap;padding-left:8px;font-variant-numeric:tabular-nums;}
+
+  .loading{text-align:center;color:var(--faint);font-size:12px;padding:18px;}
+  .mini-loading{display:none;text-align:center;padding:14px;font-size:12px;color:var(--muted);}
+  .mini-loading .spinner{border-top-color:var(--maroon);border-color:rgba(122,22,38,.2);width:16px;height:16px;display:inline-block;vertical-align:middle;margin-right:8px;}
+  .processing-text{display:inline-flex;align-items:center;gap:6px;}
+  .spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* ---------- Barcode scanner ---------- */
+  #scannerWrap{background:#111;margin-bottom:10px;}
+  #scannerWrap video, #scannerWrap canvas{width:100%;display:block;}
+  #scannerWrap canvas.drawingBuffer{position:absolute;top:0;left:0;}
+  .scan-frame{position:absolute;top:14%;left:14%;right:14%;bottom:14%;pointer-events:none;z-index:5;}
+  .scan-frame .corner{position:absolute;width:26px;height:26px;border:3px solid var(--gold);}
+  .scan-frame .tl{top:0;left:0;border-right:none;border-bottom:none;border-radius:8px 0 0 0;}
+  .scan-frame .tr{top:0;right:0;border-left:none;border-bottom:none;border-radius:0 8px 0 0;}
+  .scan-frame .bl{bottom:0;left:0;border-right:none;border-top:none;border-radius:0 0 0 8px;}
+  .scan-frame .br{bottom:0;right:0;border-left:none;border-top:none;border-radius:0 0 8px 0;}
+  .scan-line{position:absolute;left:14%;right:14%;top:14%;height:2px;background:linear-gradient(90deg, transparent, #ff3b3b, transparent);z-index:5;animation:scanSweep 2s ease-in-out infinite;}
+  @keyframes scanSweep{0%{top:14%;}50%{top:82%;}100%{top:14%;}}
+  .torch-btn{position:absolute;bottom:10px;right:10px;width:auto;flex:none;background:rgba(0,0,0,.55);color:#fff;padding:8px 12px;font-size:11px;border-radius:20px;z-index:6;box-shadow:none;}
+
+  .text-link{font-size:12px;color:var(--maroon);font-weight:600;text-decoration:none;}
+  .text-link:hover{text-decoration:underline;}
+
+  /* ---------- Admin ---------- */
+  .pin-gate{text-align:center;padding:28px 18px;}
+  .pin-gate .lock{width:56px;height:56px;border-radius:16px;margin:0 auto 12px;background:var(--brand-soft);color:var(--maroon);display:flex;align-items:center;justify-content:center;}
+  .pin-gate .lock svg{width:26px;height:26px;}
+  .pin-gate h2{margin:0;font-size:17px;font-weight:800;}
+  .pin-gate p{margin:6px 0 0;font-size:12.5px;color:var(--muted);}
+  .pin-gate input{max-width:180px;margin:16px auto 4px;display:block;text-align:center;letter-spacing:6px;font-size:20px;}
+  .pin-gate .small-btn{background:var(--maroon);color:#fff;border-color:var(--maroon);padding:10px 26px;font-size:13px;}
+
+  .admin-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 14px;}
+  .admin-head h2{margin:0;font-size:18px;font-weight:800;}
+  .admin-head p{margin:2px 0 0;font-size:12px;color:var(--muted);}
+  .admin-head .small-btn{margin-top:0;background:#fff;color:#c0392b;border-color:#f1c7c2;}
+
+  .roster-row{display:flex;gap:8px;margin-top:8px;}
+  .roster-row input, .roster-row select{flex:1;}
+  .roster-list{margin-top:4px;border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+  .roster-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;font-size:13px;border-bottom:1px solid var(--border);background:#fff;}
+  .roster-item:last-child{border-bottom:none;}
+  #crewByDept .roster-item > div{flex-wrap:wrap;row-gap:10px;}
+  #crewByDept .roster-item > div > span:first-child{flex:1 1 100% !important;}
+  #crewByDept .roster-item > div > span:first-child b{font-size:14px;}
+  #crewByDept .roster-item > div > span:last-child{white-space:normal !important;display:flex;flex-wrap:wrap;gap:6px;}
+  #crewByDept .roster-item .small-btn, #crewByDept .roster-item .del-btn{padding:7px 10px;font-size:11px;}
+
+  .dept-header{margin:16px 0 8px;font-size:11.5px;font-weight:800;color:var(--maroon);text-transform:uppercase;letter-spacing:.6px;}
+  .admin-live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:5px;animation:pulseDot 1.6s infinite;}
+
+  details.add-emp{margin-top:10px;border:1px dashed #d8aab3;border-radius:12px;padding:0 12px;}
+  details.add-emp summary{cursor:pointer;list-style:none;padding:12px 0;font-size:13px;font-weight:700;color:var(--maroon);}
+  details.add-emp summary::-webkit-details-marker{display:none;}
+  details.add-emp[open]{padding-bottom:12px;}
+  .hint{font-size:11.5px;color:var(--muted);margin:6px 0 0;}
+
+  #dailyExportWrap, #logTableWrap{padding:6px 0 0;text-align:left;}
+  #dailyExportWrap .roster-item{padding:10px 0;border-bottom:1px solid var(--border);}
+  #dailyExportWrap .roster-item:last-child{border-bottom:none;}
+  #logTableWrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;}
+  #logTableWrap table{min-width:640px;}
+  table{width:100%;border-collapse:collapse;font-size:11px;margin-top:10px;}
+  th, td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;}
+  th{background:#f7f8fa;color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:9.5px;font-weight:700;}
+  .badge.completed{background:var(--green-soft);color:#166534;}
+  .badge.pending{background:#fff6e0;color:#8a5a00;}
+
+  /* ---------- Modals ---------- */
+  .modal-overlay{position:fixed;inset:0;background:rgba(17,24,39,.5);display:none;align-items:center;justify-content:center;z-index:999;opacity:0;transition:opacity .25s ease;padding:16px;}
+  .modal-overlay.show{display:flex;opacity:1;}
+  .modal-card{background:#fff;border-radius:20px;padding:28px 22px;text-align:center;max-width:360px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.25);transform:scale(.9);transition:transform .25s ease;}
+  .modal-overlay.show .modal-card{transform:scale(1);}
+  .modal-icon{font-size:42px;margin-bottom:8px;}
+  .modal-title{font-size:18px;font-weight:800;color:var(--text);margin-bottom:6px;}
+  .modal-sub{font-size:13px;color:var(--muted);line-height:1.5;}
+  .worktype-btn{
+    display:block;width:100%;margin-top:10px;padding:14px 16px;border-radius:12px;text-align:left;
+    background:#fff;color:var(--text);border:1px solid var(--border);font-size:14px;font-weight:700;cursor:pointer;
+  }
+  .worktype-btn:hover{border-color:var(--maroon);background:var(--brand-soft);color:var(--maroon);}
+
+  /* ---------- HR records ---------- */
+  .emp-card{cursor:pointer;}
+  .emp-card-link{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;color:var(--maroon);}
+  .count-pill{margin-left:auto;font-size:11px;font-weight:700;color:var(--muted);background:#f1f2f5;padding:2px 9px;border-radius:999px;}
+  .count-pill:empty{display:none;}
+  .hr-toolbar{display:flex;gap:8px;margin:10px 0 4px;}
+  .hr-toolbar input{flex:1;}
+  .hr-toolbar .small-btn{margin-top:0;white-space:nowrap;}
+  .hr-row{
+    display:flex;align-items:center;gap:12px;width:100%;padding:12px 4px;margin:0;border-radius:0;
+    background:#fff;color:var(--text);border-bottom:1px solid var(--border);box-shadow:none;text-align:left;font-weight:400;
+  }
+  .hr-row:last-child{border-bottom:none;}
+  .hr-row:hover{background:#fafbfc;}
+  .hr-row:active{transform:none;}
+  .hr-av{width:38px;height:38px;border-radius:50%;flex-shrink:0;background:var(--brand-soft);color:var(--maroon);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;}
+  .hr-main{flex:1;min-width:0;}
+  .hr-main b{display:block;font-size:13.5px;}
+  .hr-main small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hr-pct{font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:999px;flex-shrink:0;}
+  .hr-pct.full{background:var(--green-soft);color:#166534;}
+  .hr-pct.mid{background:#fff6e0;color:#8a5a00;}
+  .hr-pct.low{background:var(--red-soft);color:#991b1b;}
+  .hr-chev{color:var(--faint);font-size:18px;flex-shrink:0;}
+
+  .hr-sheet{max-width:520px;max-height:92vh;overflow:auto;text-align:left;padding:0;}
+  .hr-sheet-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:16px 18px;background:#fff;border-bottom:1px solid var(--border);}
+  .hr-sheet-head .hr-av{width:44px;height:44px;font-size:15px;}
+  .hr-sheet-head h3{margin:0;font-size:16px;font-weight:800;}
+  .hr-sheet-head p{margin:2px 0 0;font-size:11.5px;color:var(--muted);}
+  .hr-close{margin-left:auto;width:34px;height:34px;padding:0;border-radius:50%;background:#f1f2f5;color:var(--muted);font-size:18px;line-height:34px;box-shadow:none;}
+  .hr-sheet-body{padding:4px 18px 8px;}
+  .hr-group{margin-top:16px;font-size:11px;font-weight:800;color:var(--maroon);text-transform:uppercase;letter-spacing:.6px;}
+  .hr-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;}
+  .hr-grid .span2{grid-column:1 / -1;}
+  @media (max-width:420px){ .hr-grid{grid-template-columns:1fr;} }
+  .hr-sheet-foot{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;padding:12px 18px;background:#fff;border-top:1px solid var(--border);}
+  .hr-sheet-foot .hr-msg{flex:1;font-size:12px;color:var(--muted);}
+  .hr-sheet-foot .hr-msg.err{color:#991b1b;}
+  .hr-sheet-foot button{padding:11px 18px;font-size:14px;}
+  .btn-ghost{background:#fff;color:var(--muted);border:1px solid var(--border);box-shadow:none;}
+
+  .hr-view-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:13px;}
+  .hr-view-row:last-child{border-bottom:none;}
+  .hr-view-row span{color:var(--muted);flex-shrink:0;}
+  .hr-view-row b{font-weight:600;text-align:right;word-break:break-word;}
+  .hr-view-empty{color:var(--faint);font-weight:400;}
+  .hr-prob{display:inline-block;margin-top:4px;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:#f1f2f5;color:var(--muted);}
+  .hr-prob.due{background:var(--red-soft);color:#991b1b;}
+  .hr-prob.on{background:#fff6e0;color:#8a5a00;}
+  .lv-locked{margin:-4px 0 12px;padding:9px 12px;border-radius:10px;background:#f7f8fa;border:1px dashed var(--border);font-size:12px;color:var(--muted);}
+
+  /* ---------- Leave ---------- */
+  .lv-balances{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 12px;}
+  .lv-bal{background:#fafbfc;border:1px solid var(--border);border-radius:12px;padding:12px;}
+  .lv-form{margin-top:12px;padding-top:4px;border-top:1px solid var(--border);}
+  .lv-subtitle{margin:16px 0 2px;font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  .lv-bal-name{font-size:12px;font-weight:700;color:var(--muted);}
+  .lv-bal-num{font-size:26px;font-weight:800;color:var(--text);margin-top:4px;font-variant-numeric:tabular-nums;}
+  .lv-bal-num small{font-size:12px;font-weight:600;color:var(--faint);margin-left:3px;}
+  .lv-bal-meta{font-size:11px;color:var(--muted);margin-top:2px;}
+  .lv-bal-bar{height:5px;border-radius:999px;background:#eef0f4;margin-top:8px;overflow:hidden;}
+  .lv-bal-bar span{display:block;height:100%;background:var(--green);border-radius:999px;}
+  .lv-bal.unpaid .lv-bal-num{font-size:15px;margin-top:8px;}
+  .lv-check{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--text);font-size:13px;cursor:pointer;}
+  .lv-check input{width:18px;height:18px;padding:0;margin:0;accent-color:var(--maroon);}
+  .lv-days{margin-top:12px;font-size:13px;font-weight:700;color:var(--maroon);}
+  .lv-days:empty{display:none;}
+  #lvSubmitBtn{flex:2;}
+
+  .lv-item{padding:12px 0;border-bottom:1px solid var(--border);}
+  .lv-item:last-child{border-bottom:none;}
+  .lv-item-top{display:flex;align-items:center;gap:8px;}
+  .lv-item-top b{font-size:13.5px;flex:1;min-width:0;}
+  .lv-item-sub{font-size:12px;color:var(--muted);margin-top:3px;}
+  .lv-item-reason{font-size:12px;color:var(--text);margin-top:6px;background:#f7f8fa;border-radius:8px;padding:7px 10px;}
+  .lv-item-note{font-size:11.5px;color:var(--muted);margin-top:5px;font-style:italic;}
+  .lv-actions{display:flex;gap:8px;margin-top:10px;}
+  .lv-actions .small-btn{margin-top:0;flex:1;padding:9px;}
+  .lv-approve{background:var(--green) !important;color:#fff !important;border-color:var(--green) !important;}
+  .lv-reject{background:#fff !important;color:#c0392b !important;border-color:#f1c7c2 !important;}
+  .lv-badge{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;flex-shrink:0;}
+  .lv-badge.Pending{background:#fff6e0;color:#8a5a00;}
+  .lv-badge.Approved{background:var(--green-soft);color:#166534;}
+  .lv-badge.Rejected{background:var(--red-soft);color:#991b1b;}
+  .lv-badge.Cancelled{background:#f1f2f5;color:var(--muted);}
+  .lv-pending-pill{background:#fff6e0;color:#8a5a00;}
+
+  .seg{display:flex;gap:4px;background:#f1f2f5;border-radius:10px;padding:3px;margin:10px 0 4px;}
+  .seg-btn{flex:1;padding:8px;border-radius:8px;background:transparent;color:var(--muted);font-size:12.5px;font-weight:700;box-shadow:none;}
+  .seg-btn.active{background:#fff;color:var(--text);box-shadow:0 1px 3px rgba(16,24,40,.08);}
+  .seg-btn:active{transform:none;}
+
+  /* ---------- Admin: summary tiles + section bar ---------- */
+  .admin-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:4px;}
+  .stat{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;cursor:pointer;box-shadow:var(--shadow);user-select:none;}
+  .stat:hover{border-color:#d8aab3;}
+  .stat b{display:block;font-size:24px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;}
+  .stat span{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-top:2px;}
+  .stat.working b{color:var(--green);}
+  .stat.warn{background:#fffaf0;border-color:#f3e2b3;}
+  .stat.warn b{color:#8a5a00;}
+
+  .admin-subnav{
+    position:sticky;top:63px;z-index:30;display:flex;gap:5px;overflow-x:auto;
+    margin:0 -16px 10px;padding:10px 16px;background:var(--bg);scrollbar-width:none;
+  }
+  .admin-subnav::-webkit-scrollbar{display:none;}
+  .subnav-btn{
+    flex:1 1 auto;padding:8px 9px;border-radius:999px;background:#fff;color:var(--muted);white-space:nowrap;
+    border:1px solid var(--border);font-size:12px;font-weight:700;box-shadow:none;
+  }
+  .subnav-btn:active{transform:none;}
+  .subnav-btn, .seg-btn{transition:none;}
+  .subnav-btn.active{background:var(--maroon);color:#fff;border-color:var(--maroon);}
+  .subnav-count{display:inline-block;min-width:16px;margin-left:4px;padding:1px 5px;border-radius:999px;background:#f5b400;color:#3d2a00;font-size:10.5px;font-weight:800;}
+  .subnav-count:empty{display:none;}
+  .admin-section-hidden{display:none !important;}
+  @media (min-width:900px){ .admin-subnav{top:112px;} }
+
+  .brand-mark{cursor:pointer;-webkit-tap-highlight-color:transparent;}
+
+  /* ---------- Shifts ---------- */
+  .my-shift{display:flex;align-items:center;gap:8px;margin:-6px 0 14px;padding:9px 14px;border-radius:12px;background:#fff;border:1px solid var(--border);font-size:12.5px;color:var(--muted);}
+  .my-shift b{color:var(--text);font-weight:700;}
+  .wh-num{color:var(--text);font-weight:700;}
+  .sh-summary{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px;}
+  .sh-summary:empty{display:none;}
+  .sh-row{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);}
+  .sh-row:last-child{border-bottom:none;}
+  .sh-row .hr-main small{white-space:normal;}
+  .sh-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
+  .sh-chip{font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:999px;background:#f1f2f5;color:var(--muted);white-space:nowrap;}
+  .sh-chip.ok{background:var(--green-soft);color:#166534;}
+  .sh-chip.work{background:#e6f0ff;color:#1a4b8c;}
+  .sh-chip.late{background:#fff6e0;color:#8a5a00;}
+  .sh-chip.bad{background:var(--red-soft);color:#991b1b;}
+  .sh-chip.leave{background:#f3e8ff;color:#6b21a8;}
+  .sh-times{text-align:right;font-size:11.5px;color:var(--muted);white-space:nowrap;flex-shrink:0;line-height:1.6;font-variant-numeric:tabular-nums;}
+  .sh-times b{color:var(--text);font-weight:700;}
+  .sh-types{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;}
+  .sh-type{font-size:11.5px;padding:6px 10px;border-radius:10px;background:#f7f8fa;border:1px solid var(--border);color:var(--muted);}
+  .sh-type b{color:var(--text);}
+  .sh-assign{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);}
+  .sh-assign:last-child{border-bottom:none;}
+  .sh-assign select{width:auto;max-width:52%;padding:8px 10px;font-size:13px;}
+  .sh-saved{font-size:11px;color:var(--green);font-weight:700;min-width:14px;}
+  #shMonthWrap{overflow-x:auto;padding:6px 0 0;text-align:left;margin:0 -4px;}
+  #shMonthWrap table{min-width:560px;}
+  #shMonthWrap td.num, #shMonthWrap th.num{text-align:center;}
 </style>
 </head>
 <body>
 
-<header>
-  <h1>TAZAT BIOMEDICAL</h1>
-  <p>FIELD ATTENDANCE · CHECK-IN SYSTEM</p>
+<header class="appbar">
+  <div class="appbar-inner">
+    <div class="brand-mark">T</div>
+    <div class="brand-text">
+      <h1>TAZAT BIOMEDICAL</h1>
+      <p>Field Attendance · Check-in</p>
+    </div>
+  </div>
 </header>
+
+<nav class="tabs">
+  <div class="tab active" id="tabPunch" onclick="switchTab('punch')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <span>Check-in</span>
+  </div>
+  <div class="tab" id="tabAdmin" onclick="switchTab('admin')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    <span>Admin</span>
+  </div>
+</nav>
+
+<main class="page">
 
 <div id="setupWarning">⚠️ Setup incomplete: paste your Google Apps Script URL into the <code>API_URL</code> line near the top of this file's script.</div>
 
-<div class="tabs">
-  <div class="tab active" id="tabPunch" onclick="switchTab('punch')">Punch In/Out</div>
-  <div class="tab" id="tabAdmin" onclick="switchTab('admin')">Admin View</div>
-</div>
-
 <div class="panel" id="punchPanel">
 
-  <div class="emp-card" id="empCard">
+  <div class="emp-card" id="empCard" onclick="openMyProfile()" title="View my profile">
     <div class="avatar-circle" id="avatarCircle">--</div>
     <div class="emp-card-info">
       <div class="emp-card-greet" id="empGreet">Hello</div>
       <div class="emp-card-name" id="empCardName">—</div>
-      <div class="emp-card-id" id="empCardId">—</div>
+      <div class="emp-card-id" id="empCardId">—</div><span class="emp-card-link">My profile ›</span>
     </div>
     <div class="emp-card-date" id="empCardDate"></div>
   </div>
+  <div class="my-shift" id="myShiftLine" style="display:none;"></div>
 
   <div class="working-banner" id="workingBanner">
-    <div class="wb-left">
-      <div class="wb-dot"></div>
-      <div>
-        <div class="wb-label">Currently Working</div>
-        <div class="wb-since" id="wbSince">Since —</div>
-      </div>
-    </div>
     <div class="radar-wrap">
       <div class="radar-ring r1"></div><div class="radar-ring r2"></div><div class="radar-ring r3"></div>
       <div class="radar-core"></div>
     </div>
-    <div class="wb-timer"><b id="wbTimer">00h 00m</b><span>Working Time</span></div>
+    <div class="wb-left">
+      <div class="wb-label">Checked in</div>
+      <div class="wb-since" id="wbSince">Since —</div>
+    </div>
+    <div class="wb-timer"><b id="wbTimer">00h 00m</b><span>Working time</span></div>
   </div>
 
-  <div id="checkInReminder" style="display:none;background:#fff3d6;color:#8a5a00;font-size:12px;padding:10px 14px;border-radius:10px;margin-bottom:14px;">
+  <div id="checkInReminder" style="display:none;background:#fff6e0;color:#8a5a00;font-size:12px;padding:10px 14px;border-radius:10px;margin-bottom:10px;border:1px solid #f3e2b3;">
     📍 Haven't heard from you in a while — tap below to update your location.
   </div>
-  <button id="checkInBtn" style="display:none;width:100%;background:var(--gold);color:var(--maroon-dark);border:none;border-radius:10px;padding:10px;font-size:13px;font-weight:700;margin-bottom:14px;" onclick="manualCheckIn()">📍 Check In Here</button>
+  <button id="checkInBtn" style="display:none;width:100%;background:var(--gold);color:var(--maroon-dark);border:none;border-radius:12px;padding:12px;font-size:13px;font-weight:700;margin-bottom:14px;" onclick="manualCheckIn()">📍 Check In Here</button>
 
-  <div id="desktopFlow" style="display:none;">
-    <label>Select Employee</label>
-    <select id="empSelect" onchange="onEmployeeChange()"><option value="">Loading crew…</option></select>
-    <div class="status-box" id="empStatus" style="display:none;"></div>
-    <p style="text-align:right;margin:4px 0 0;">
-      <a href="#" onclick="changePinFlow(); return false;" style="font-size:11px;color:#7a1626;">Change my PIN</a>
-    </p>
-    <p id="backToScanLink" style="display:none;text-align:center;margin:10px 0 0;">
-      <a href="#" onclick="backToScan(); return false;" style="font-size:12px;color:#7a1626;font-weight:700;">📷 Back to scanning</a>
-    </p>
-  </div>
-
-  <div id="mobileFlow" style="display:none;">
-    <label>Scan your ID card barcode</label>
-    <div id="scannerWrap" style="display:none;position:relative;border-radius:10px;overflow:hidden;border:2px solid var(--gold);min-height:220px;">
-      <div class="scan-frame"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div></div>
-      <div class="scan-line"></div>
-      <button type="button" class="torch-btn" id="btnTorch" onclick="toggleTorch()" style="display:none;">🔦 Torch</button>
+  <section class="card">
+    <div class="card-title">
+      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span>
+      Mark attendance
     </div>
-    <button class="btn-in" id="btnStartScan" onclick="startScan()" style="width:100%;" disabled>Start Scanning</button>
-    <button class="btn-out" id="btnStopScan" onclick="stopScan()" style="width:100%;display:none;">Stop Scanning</button>
-    <div class="mini-loading" id="miniLoadingOverlay"><span class="spinner"></span>Loading your details…</div>
-    <div class="status-box" id="scanStatus" style="display:none;"></div>
-    <p style="text-align:center;margin:10px 0 0;">
-      <a href="#" onclick="openRequestFlow(); return false;" style="font-size:12px;color:#7a1626;">📵 Camera not working? Request Admin Approval</a>
-    </p>
-  </div>
 
-  <div id="requestFlow" style="display:none;">
-    <label>Request Admin Approval</label>
-    <select id="requestEmpSelect"><option value="">Select your name</option></select>
-    <button class="btn-in" style="width:100%;margin-top:10px;" onclick="submitAdminRequest()">Request Admin Approval</button>
-    <div class="status-box" id="requestStatus" style="display:none;"></div>
-    <div id="tempPinEntry" style="display:none;margin-top:12px;">
-      <label>Enter the temporary PIN your admin gave you</label>
-      <input type="text" id="tempPinInput" maxlength="4" placeholder="****">
-      <button class="btn-out" style="width:100%;margin-top:10px;" onclick="submitTempPin()">Submit</button>
+    <div id="desktopFlow" style="display:none;">
+      <label>Select Employee</label>
+      <select id="empSelect" onchange="onEmployeeChange()"><option value="">Loading crew…</option></select>
+      <div class="status-box" id="empStatus" style="display:none;"></div>
+      <p style="text-align:right;margin:8px 0 0;">
+        <a href="#" class="text-link" onclick="changePinFlow(); return false;">Change my PIN</a>
+      </p>
+      <p id="backToScanLink" style="display:none;text-align:center;margin:10px 0 0;">
+        <a href="#" class="text-link" onclick="backToScan(); return false;">📷 Back to scanning</a>
+      </p>
     </div>
-    <p style="text-align:center;margin:10px 0 0;">
-      <a href="#" onclick="closeRequestFlow(); return false;" style="font-size:12px;color:#7a1626;">← Back to scanning</a>
-    </p>
-  </div>
 
-  <div class="status-box" id="locStatus">Location: waiting for permission…</div>
+    <div id="mobileFlow" style="display:none;">
+      <label>Scan your ID card barcode</label>
+      <div id="scannerWrap" style="display:none;position:relative;border-radius:12px;overflow:hidden;border:2px solid var(--gold);min-height:220px;">
+        <div class="scan-frame"><div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div></div>
+        <div class="scan-line"></div>
+        <button type="button" class="torch-btn" id="btnTorch" onclick="toggleTorch()" style="display:none;">🔦 Torch</button>
+      </div>
+      <button class="btn-in" id="btnStartScan" onclick="startScan()" style="width:100%;" disabled>Start Scanning</button>
+      <button class="btn-out" id="btnStopScan" onclick="stopScan()" style="width:100%;display:none;">Stop Scanning</button>
+      <div class="mini-loading" id="miniLoadingOverlay"><span class="spinner"></span>Loading your details…</div>
+      <div class="status-box" id="scanStatus" style="display:none;"></div>
+      <p style="text-align:center;margin:12px 0 0;">
+        <a href="#" class="text-link" onclick="openRequestFlow(); return false;">📵 Camera not working? Request Admin Approval</a>
+      </p>
+    </div>
 
-  <div class="btn-row" id="manualBtnRow">
-    <button class="btn-in" id="btnIn" onclick="startPunch('IN')" disabled>Punch IN</button>
-    <button class="btn-out" id="btnOut" onclick="startPunch('OUT')" disabled>Punch OUT</button>
-  </div>
+    <div id="requestFlow" style="display:none;">
+      <label>Request Admin Approval</label>
+      <select id="requestEmpSelect"><option value="">Select your name</option></select>
+      <button class="btn-in" style="width:100%;margin-top:10px;" onclick="submitAdminRequest()">Request Admin Approval</button>
+      <div class="status-box" id="requestStatus" style="display:none;"></div>
+      <div id="tempPinEntry" style="display:none;margin-top:12px;">
+        <label>Enter the temporary PIN your admin gave you</label>
+        <input type="text" id="tempPinInput" maxlength="4" placeholder="****">
+        <button class="btn-out" style="width:100%;margin-top:10px;" onclick="submitTempPin()">Submit</button>
+      </div>
+      <p style="text-align:center;margin:12px 0 0;">
+        <a href="#" class="text-link" onclick="closeRequestFlow(); return false;">← Back to scanning</a>
+      </p>
+    </div>
 
-  <button class="visit-log-btn" id="btnLogVisit" style="display:none;" onclick="openVisitForm()">+ Log a Hospital Visit</button>
-  <div id="visitForm">
-    <label>Hospital / Clinic Name</label>
-    <input id="visitHospitalName" placeholder="e.g. Apollo Hospital">
-    <label>Note (optional)</label>
-    <textarea id="visitNote" placeholder="What was done here?"></textarea>
-    <label>Photo</label>
-    <input type="file" id="visitPhotoInput" accept="image/*" capture="environment" onchange="previewVisitPhoto()">
-    <img id="visitPhotoPreview" class="visit-thumb">
-    <button class="btn-in" style="width:100%;margin-top:10px;" id="btnSubmitVisit" onclick="submitVisit()">Save Visit</button>
-    <button class="btn-out" style="width:100%;margin-top:8px;" onclick="closeVisitForm()">Cancel</button>
-  </div>
+    <div class="status-box" id="locStatus">Location: waiting for permission…</div>
 
-  <div id="todaysVisitsWrap" style="display:none;margin-top:14px;">
-    <label>Today's Logged Visits</label>
-    <div id="todaysVisitsList"></div>
-  </div>
+    <div class="btn-row" id="manualBtnRow">
+      <button class="btn-in" id="btnIn" onclick="startPunch('IN')" disabled>Punch IN</button>
+      <button class="btn-out" id="btnOut" onclick="startPunch('OUT')" disabled>Punch OUT</button>
+    </div>
 
-  <div id="outDetails">
+    <div class="last-punch" id="lastPunch"></div>
+  </section>
+
+  <div class="card" id="outDetails">
+    <div class="card-title">Work update</div>
+    <p class="card-sub">Tell us what you did today before punching out.</p>
     <label>Work Done</label>
     <textarea id="workNote" placeholder="e.g. Calibrated 3 ventilators, visited 4 hospitals today"></textarea>
     <label>Remarks / Pending</label>
@@ -372,80 +591,314 @@
       <option value="Completed">Completed</option>
       <option value="Pending Approval">Pending Approval</option>
     </select>
-    <button class="btn-out" id="btnConfirmOut" style="width:100%;margin-top:12px;" onclick="confirmPunchOut()">Confirm Punch OUT</button>
+    <button class="btn-out" id="btnConfirmOut" style="width:100%;margin-top:14px;" onclick="confirmPunchOut()">Confirm Punch OUT</button>
   </div>
 
-  <div class="last-punch" id="lastPunch"></div>
+  <button class="visit-log-btn" id="btnLogVisit" style="display:none;" onclick="openVisitForm()">+ Log a Hospital Visit</button>
+  <div class="card" id="visitForm">
+    <div class="card-title">Log a visit</div>
+    <label>Hospital / Clinic Name</label>
+    <input id="visitHospitalName" placeholder="e.g. Apollo Hospital">
+    <label>Note (optional)</label>
+    <textarea id="visitNote" placeholder="What was done here?"></textarea>
+    <label>Photo</label>
+    <input type="file" id="visitPhotoInput" accept="image/*" capture="environment" onchange="previewVisitPhoto()">
+    <img id="visitPhotoPreview" class="visit-thumb">
+    <button class="btn-in" style="width:100%;margin-top:12px;" id="btnSubmitVisit" onclick="submitVisit()">Save Visit</button>
+    <button class="btn-out" style="width:100%;margin-top:8px;background:#fff;color:var(--muted);border:1px solid var(--border);box-shadow:none;" onclick="closeVisitForm()">Cancel</button>
+  </div>
 
-  <div class="activity-card" id="activityCard">
+  <div class="card" id="todaysVisitsWrap" style="display:none;">
+    <div class="card-title">Today's visits</div>
+    <div id="todaysVisitsList"></div>
+  </div>
+
+  <div class="card activity-card" id="activityCard">
     <h3>Today's Activity</h3>
     <div id="activityList"></div>
   </div>
+
+  <!-- Leave: shown inside the dashboard once an employee has checked in / been identified -->
+  <section class="card" id="lvCard" style="display:none;">
+    <div class="card-title">
+      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg></span>
+      My leave <span class="count-pill" id="lvYear"></span>
+    </div>
+    <div class="lv-balances" id="lvBalances"></div>
+    <div class="lv-locked" id="lvLocked" style="display:none;"></div>
+    <button class="btn-out" id="lvApplyBtn" style="width:100%;" onclick="lvOpenForm()">+ Apply for leave</button>
+
+    <div class="lv-form" id="lvForm" style="display:none;">
+      <div class="lv-subtitle">Apply for leave</div>
+      <label>Leave type</label>
+      <select id="lvType" onchange="lvUpdateDays()"></select>
+      <div class="hr-grid">
+        <div><label>From</label><input type="date" id="lvFrom" onchange="lvUpdateDays()"></div>
+        <div><label>To</label><input type="date" id="lvTo" onchange="lvUpdateDays()"></div>
+      </div>
+      <label class="lv-check"><input type="checkbox" id="lvHalf" onchange="lvUpdateDays()"> Half day</label>
+      <label>Reason</label>
+      <textarea id="lvReason" placeholder="e.g. Family function, not feeling well" oninput="document.getElementById('lvFormMsg').style.display='none'"></textarea>
+      <div class="lv-days" id="lvDays"></div>
+      <div class="status-box err" id="lvFormMsg" style="display:none;"></div>
+      <div class="btn-row">
+        <button type="button" class="btn-ghost" style="flex:1;" onclick="lvCloseForm()">Cancel</button>
+        <button type="button" class="btn-in" id="lvSubmitBtn" onclick="lvSubmit()">Submit request</button>
+      </div>
+    </div>
+
+    <div class="lv-subtitle">My requests</div>
+    <div id="lvMine"><div class="loading">Loading…</div></div>
+  </section>
 </div>
 
 <div class="panel" id="adminPanel" style="display:none;">
 
-  <div class="pin-gate" id="pinGate">
-    <p style="font-size:13px;color:#555;">Enter Admin PIN to view attendance data</p>
-    <input type="password" id="adminPinInput" maxlength="4" placeholder="****">
+  <div class="card pin-gate" id="pinGate">
+    <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+    <h2>Admin access</h2>
+    <p>Enter Admin PIN to view attendance data</p>
+    <input type="password" id="adminPinInput" maxlength="4" placeholder="••••">
     <div><button class="small-btn" onclick="checkPin()">Unlock</button></div>
-    <div class="status-box err" id="pinError" style="display:none;max-width:220px;margin:10px auto;">Wrong PIN</div>
+    <div class="status-box err" id="pinError" style="display:none;max-width:220px;margin:12px auto 0;">Wrong PIN</div>
   </div>
 
   <div id="adminContent" style="display:none;">
-    <div style="text-align:right;">
-      <button class="small-btn" style="background:#c94b4b;color:#fff;" onclick="adminSignOut()">🔒 Sign Out</button>
+    <div class="admin-head">
+      <div>
+        <h2>Admin dashboard</h2>
+        <p>Live crew status, reports and exports</p>
+      </div>
+      <button class="small-btn" onclick="adminSignOut()">🔒 Sign Out</button>
     </div>
 
-    <label>📄 Download Work Log</label>
-    <div class="roster-row">
-      <select id="reportEmpPicker" style="flex:1;">
-        <option value="">All Employees</option>
-      </select>
-      <input type="month" id="reportMonthPicker" style="flex:1;">
+    <div class="admin-stats">
+      <div class="stat" role="button" tabindex="0" onclick="showAdminSection('team')">
+        <b id="stWorking">–</b><span>Working now</span>
+      </div>
+      <div class="stat" id="stLeaveTile" role="button" tabindex="0" onclick="showAdminSection('leave')">
+        <b id="stLeave">–</b><span>Leave pending</span>
+      </div>
+      <div class="stat" role="button" tabindex="0" onclick="showAdminSection('records')">
+        <b id="stStaff">–</b><span>Employees</span>
+      </div>
     </div>
-    <div class="roster-row">
-      <button class="small-btn" style="flex:1;" onclick="downloadMonthlyReport('pdf')">Download PDF</button>
-      <button class="small-btn" style="flex:1;" onclick="downloadMonthlyReport('docx')">Download Word</button>
-    </div>
-    <div id="reportStatus" style="font-size:11px;color:#888;margin-top:4px;"></div>
 
-    <label style="margin-top:20px;">Manage Crew</label>
-    <div class="roster-row">
-      <input id="newEmpName" placeholder="Employee name">
-      <input id="newEmpId" placeholder="Employee ID" style="max-width:100px;">
+    <div class="admin-subnav" id="adminSubnav">
+      <button type="button" class="subnav-btn active" data-sec="team" onclick="showAdminSection('team')">Team</button>
+      <button type="button" class="subnav-btn" data-sec="hours" onclick="showAdminSection('hours')">Hours<span class="subnav-count" id="snHours"></span></button>
+      <button type="button" class="subnav-btn" data-sec="leave" onclick="showAdminSection('leave')">Leave<span class="subnav-count" id="snLeave"></span></button>
+      <button type="button" class="subnav-btn" data-sec="records" onclick="showAdminSection('records')">Records<span class="subnav-count" id="snRecords"></span></button>
+      <button type="button" class="subnav-btn" data-sec="reports" onclick="showAdminSection('reports')">Reports</button>
     </div>
-    <div class="roster-row">
-      <select id="newEmpDept">
-        <option value="C1-Calibration">C1 — Calibration</option>
-        <option value="R2-Rental">R2 — Rental</option>
-        <option value="Sales-ClientRelations">Sales / Client Relations</option>
-        <option value="Accounts">Accounts</option>
-        <option value="Management">Management</option>
-      </select>
-    </div>
-    <button class="small-btn" onclick="addEmployee()">+ Add Employee</button>
-    <p style="font-size:11px;color:#888;margin-top:4px;">No PIN needed here — the employee sets their own PIN the first time they punch in.</p>
-    <div id="crewByDept"></div>
 
-    <label style="margin-top:20px;">Daily Records → Excel</label>
-    <div class="roster-row">
-      <input type="date" id="specificDayPicker" style="flex:1;">
-      <button class="small-btn" style="margin-top:0;" onclick="exportSpecificDayExcel()">Download Day</button>
-    </div>
-    <button class="small-btn" onclick="exportAllDaysExcel()">Export All Days (one workbook, one tab per day)</button>
+    <section class="card" data-admin-section="team">
+      <div class="card-title">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg></span>
+        Crew
+      </div>
+      <p class="card-sub">Tap a name to see today's activity and last known location.</p>
+      <div id="crewByDept"></div>
+      <details class="add-emp">
+        <summary>+ Add employee</summary>
+        <div class="roster-row">
+          <input id="newEmpName" placeholder="Employee name">
+          <input id="newEmpId" placeholder="Employee ID" style="max-width:120px;">
+        </div>
+        <div class="roster-row">
+          <select id="newEmpDept">
+            <option value="C1-Calibration">C1 — Calibration</option>
+            <option value="R2-Rental">R2 — Rental</option>
+            <option value="Sales-ClientRelations">Sales / Client Relations</option>
+            <option value="Accounts">Accounts</option>
+            <option value="Management">Management</option>
+          </select>
+        </div>
+        <button class="small-btn" onclick="addEmployee()">+ Add Employee</button>
+        <p class="hint">No PIN needed here — the employee sets their own PIN the first time they punch in.</p>
+      </details>
+    </section>
 
-    <label style="margin-top:20px;">Completed Shifts (In/Out paired, with hours) — This Month</label>
-    <button class="small-btn" onclick="exportCSV()">Export Full Summary (CSV)</button>
-    <div id="logTableWrap" class="loading">Loading log…</div>
+    <section class="card" data-admin-section="hours">
+      <div class="card-title">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+        Work hours
+      </div>
+      <p class="card-sub">8 hours a day, flexible timing. Hours short are carried to the next day.</p>
+      <input type="date" id="whDate" onchange="whLoadDay()" style="margin-top:6px;">
+      <div class="sh-summary" id="whSummary"></div>
+      <div id="whDayList" class="loading">Loading…</div>
+    </section>
+
+    <section class="card" data-admin-section="hours">
+      <div class="card-title">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+        Monthly hours (for salary)
+      </div>
+      <p class="card-sub">Hours short → salary deduction. Extra hours → overtime. Absent days shown separately.</p>
+      <div class="hr-toolbar">
+        <input type="month" id="whMonth" onchange="whLoadMonth()">
+        <button class="small-btn" onclick="whExportMonth()">Export</button>
+      </div>
+      <div id="whMonthWrap" class="loading">Loading…</div>
+    </section>
+
+    <section class="card" id="lvAdminCard" data-admin-section="leave">
+      <div class="card-title">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M8.5 15l2.3 2.3 4.7-4.6"/></svg></span>
+        Leave requests
+        <span class="count-pill lv-pending-pill" id="lvPendingCount"></span>
+      </div>
+      <p class="card-sub" id="lvTodayLine">Loading…</p>
+      <div class="seg" id="lvFilter">
+        <button type="button" class="seg-btn active" data-f="Pending" onclick="lvSetFilter('Pending')">Pending</button>
+        <button type="button" class="seg-btn" data-f="All" onclick="lvSetFilter('All')">All requests</button>
+      </div>
+      <div id="lvAdminList" class="loading">Loading…</div>
+      <p class="hint">Leave types and yearly days are set in the "LeaveTypes" tab of your Google Sheet.</p>
+    </section>
+
+    <section class="card" id="hrCard" data-admin-section="records">
+      <div class="card-title">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16a3.4 3.4 0 0 1 6.4 0"/><path d="M14.5 10h4M14.5 13.5h3"/></svg></span>
+        Employee records
+        <span class="count-pill" id="hrCount"></span>
+      </div>
+      <p class="card-sub">Job, contact and emergency details. Tap a person to view or edit.</p>
+      <div class="hr-toolbar">
+        <input id="hrSearch" placeholder="Search name, ID or designation" oninput="renderHrList()">
+        <button class="small-btn" onclick="exportHrExcel()">Export</button>
+      </div>
+      <div id="hrList" class="loading">Loading records…</div>
+    </section>
+
+    <section class="card" data-admin-section="reports">
+      <div class="card-title">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg></span>
+        Download work log
+      </div>
+      <p class="card-sub">Monthly report for one employee or everyone.</p>
+      <div class="roster-row">
+        <select id="reportEmpPicker" style="flex:1;">
+          <option value="">All Employees</option>
+        </select>
+        <input type="month" id="reportMonthPicker" style="flex:1;">
+      </div>
+      <div class="roster-row">
+        <button class="small-btn" style="flex:1;" onclick="downloadMonthlyReport('pdf')">Download PDF</button>
+        <button class="small-btn" style="flex:1;" onclick="downloadMonthlyReport('docx')">Download Word</button>
+      </div>
+      <div id="reportStatus" style="font-size:11.5px;color:var(--muted);margin-top:6px;"></div>
+    </section>
+
+    <section class="card" data-admin-section="reports">
+      <div class="card-title">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg></span>
+        Daily records → Excel
+      </div>
+      <p class="card-sub">Pick a date to download that day, or export every day at once.</p>
+      <div class="roster-row">
+        <input type="date" id="specificDayPicker" style="flex:1;">
+        <button class="small-btn" style="margin-top:0;" onclick="exportSpecificDayExcel()">Download Day</button>
+      </div>
+      <button class="small-btn" onclick="exportAllDaysExcel()">Export All Days (one workbook, one tab per day)</button>
+    </section>
+
+    <section class="card" data-admin-section="reports">
+      <div class="card-title">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+        Completed shifts — This Month
+      </div>
+      <p class="card-sub">In/Out paired, with hours worked. The CSV export has the full history.</p>
+      <button class="small-btn" onclick="exportCSV()">Export Full Summary (CSV)</button>
+      <div id="logTableWrap" class="loading">Loading log…</div>
+    </section>
   </div>
 </div>
+
+</main>
 
 <div class="modal-overlay" id="greetModal" onclick="if(event.target===this) this.classList.remove('show')">
   <div class="modal-card">
     <div class="modal-icon" id="greetIcon">👋</div>
     <div class="modal-title" id="greetTitle">Good morning!</div>
     <div class="modal-sub" id="greetSub">Have a great day at work.</div>
+  </div>
+</div>
+
+<!-- HR: admin edit form -->
+<div class="modal-overlay" id="hrModal" onclick="if(event.target===this) closeHrEditor()">
+  <div class="modal-card hr-sheet">
+    <div class="hr-sheet-head">
+      <div class="hr-av" id="hrEdAvatar">--</div>
+      <div><h3 id="hrEdName">—</h3><p id="hrEdSub">—</p></div>
+      <button type="button" class="hr-close" onclick="closeHrEditor()" aria-label="Close">×</button>
+    </div>
+    <div class="hr-sheet-body">
+      <div class="hr-group">Job</div>
+      <div class="hr-grid">
+        <div><label>Designation</label><input id="hr_designation" placeholder="e.g. Field Engineer"></div>
+        <div><label>Employment type</label>
+          <select id="hr_employmentType"><option value="">—</option><option>Full-time</option><option>Part-time</option><option>Contract</option><option>Intern</option><option>Probation</option></select></div>
+        <div><label>Joining date</label><input type="date" id="hr_joiningDate" onchange="hrJoiningChanged()"></div>
+        <div><label>Status</label>
+          <select id="hr_status"><option>Active</option><option>On notice</option><option>Inactive</option><option>Left</option></select></div>
+        <div class="span2"><label>Reports to</label><select id="hr_reportingTo"><option value="">—</option></select></div>
+      </div>
+
+      <div class="hr-group">Probation</div>
+      <div class="hr-grid">
+        <div><label>Probation status</label>
+          <select id="hr_probationStatus" onchange="hrProbationChanged()"><option>On probation</option><option>Extended</option><option>Completed</option></select></div>
+        <div><label>Probation ends</label><input type="date" id="hr_probationEnd"></div>
+      </div>
+      <p class="hint" id="hrProbationHint">6 months from the joining date. Set <b>Completed</b> only when you approve it — Annual Leave stays hidden for this employee until then. To extend, choose <b>Extended</b> and set the new end date.</p>
+
+      <div class="hr-group">Personal</div>
+      <div class="hr-grid">
+        <div><label>Date of birth</label><input type="date" id="hr_dob"></div>
+        <div><label>Gender</label>
+          <select id="hr_gender"><option value="">—</option><option>Male</option><option>Female</option><option>Other</option></select></div>
+        <div><label>Blood group</label>
+          <select id="hr_bloodGroup"><option value="">—</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></div>
+      </div>
+
+      <div class="hr-group">Contact</div>
+      <div class="hr-grid">
+        <div><label>Phone</label><input type="tel" id="hr_phone" placeholder="+91 98xxx xxxxx"></div>
+        <div><label>Email</label><input type="email" id="hr_email" placeholder="name@example.com"></div>
+        <div class="span2"><label>Address</label><textarea id="hr_address" style="min-height:56px;"></textarea></div>
+        <div><label>City</label><input id="hr_city"></div>
+      </div>
+
+      <div class="hr-group">Emergency contact</div>
+      <div class="hr-grid">
+        <div><label>Name</label><input id="hr_emergencyName"></div>
+        <div><label>Relation</label><input id="hr_emergencyRelation" placeholder="e.g. Spouse, Father"></div>
+        <div><label>Phone</label><input type="tel" id="hr_emergencyPhone"></div>
+      </div>
+
+      <div class="hr-group">Notes</div>
+      <textarea id="hr_notes" placeholder="Anything else HR should know (no bank, Aadhaar or PAN details)"></textarea>
+    </div>
+    <div class="hr-sheet-foot">
+      <div class="hr-msg" id="hrEdMsg"></div>
+      <button type="button" class="btn-ghost" onclick="closeHrEditor()">Cancel</button>
+      <button type="button" class="btn-out" id="hrEdSave" style="flex:none;" onclick="saveHrEditor()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- HR: staff "My profile" (read-only) -->
+<div class="modal-overlay" id="hrViewModal" onclick="if(event.target===this) this.classList.remove('show')">
+  <div class="modal-card hr-sheet">
+    <div class="hr-sheet-head">
+      <div class="hr-av" id="hrVwAvatar">--</div>
+      <div><h3 id="hrVwName">—</h3><p id="hrVwSub">—</p></div>
+      <button type="button" class="hr-close" onclick="document.getElementById('hrViewModal').classList.remove('show')" aria-label="Close">×</button>
+    </div>
+    <div class="hr-sheet-body" id="hrVwBody"><div class="loading">Loading…</div></div>
+    <div class="hr-sheet-foot"><div class="hr-msg">Something wrong? Ask your admin to update it.</div></div>
   </div>
 </div>
 
@@ -1626,6 +2079,912 @@ window.onload = async function(){
   requestLocation();
   restoreMobileSession();
 };
+</script>
+
+<script>
+// ============================================================
+// HR RECORDS add-on. Kept separate from the original app script
+// above, which is unchanged. Talks to HR.gs in Apps Script.
+// No bank, Aadhaar, PAN or salary data is collected here.
+// ============================================================
+let hrProfiles = [];
+let hrEditingId = null;
+
+const HR_EDIT_FIELDS = [
+  'designation','employmentType','joiningDate','status','reportingTo',
+  'dob','gender','bloodGroup','phone','email','address','city',
+  'emergencyName','emergencyRelation','emergencyPhone','notes',
+  'probationStatus','probationEnd'
+];
+const HR_PROBATION_MONTHS = 6;
+
+function hrAddMonths(ymd, n){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || '');
+  if(!m) return '';
+  const d = new Date(+m[1], +m[2] - 1 + n, +m[3]);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function hrTodayKey(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+// Probation state for one profile: {status, end, due}
+function hrProbation(p){
+  const status = p.probationStatus || 'On probation';
+  const end = p.probationEnd || hrAddMonths(p.joiningDate, HR_PROBATION_MONTHS);
+  return {status, end, due: status !== 'Completed' && !!end && end <= hrTodayKey()};
+}
+function hrJoiningChanged(){
+  // While still on (first) probation, keep the end date at joining + 6 months.
+  if(document.getElementById('hr_probationStatus').value === 'On probation'){
+    document.getElementById('hr_probationEnd').value = hrAddMonths(document.getElementById('hr_joiningDate').value, HR_PROBATION_MONTHS);
+  }
+}
+function hrProbationChanged(){
+  if(document.getElementById('hr_probationStatus').value === 'Extended'){
+    const el = document.getElementById('hr_probationEnd');
+    el.focus();
+    if(typeof el.showPicker === 'function'){ try{ el.showPicker(); }catch(e){} }
+  }
+}
+// Fields that count towards the "% complete" badge.
+const HR_KEY_FIELDS = ['designation','joiningDate','phone','address','emergencyName','emergencyPhone','dob','bloodGroup'];
+
+function hrEsc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function hrProfileFor(id){ return hrProfiles.find(p => p.empId === id) || {}; }
+function hrCompleteness(p){
+  const filled = HR_KEY_FIELDS.filter(f => p[f] && String(p[f]).trim()).length;
+  return Math.round(filled * 100 / HR_KEY_FIELDS.length);
+}
+function hrDeptLabel(d){ return (DEPT_LABELS[d] || d || '').replace(/^\S+\s/, ''); }
+function hrFormatDate(v){
+  if(!v) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if(!m) return v;
+  const d = new Date(+m[1], +m[2]-1, +m[3]);
+  return d.toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'});
+}
+
+// ---------- Admin list ----------
+async function loadHrList(){
+  const wrap = document.getElementById('hrList');
+  if(!wrap) return;
+  if(!apiConfigured()){ wrap.className = 'loading'; wrap.textContent = 'Google Sheet not connected yet.'; return; }
+  const r = await apiCall({action:'getHrProfiles'});
+  if(!Array.isArray(r)){
+    wrap.className = 'loading';
+    wrap.textContent = 'Could not load employee records — make sure HR.gs is added to your Apps Script and redeployed.';
+    return;
+  }
+  hrProfiles = r;
+  renderHrList();
+}
+
+function renderHrList(){
+  const wrap = document.getElementById('hrList');
+  if(!wrap) return;
+  wrap.className = '';
+  const q = (document.getElementById('hrSearch').value || '').toLowerCase().trim();
+  document.getElementById('hrCount').textContent = roster.length ? String(roster.length) : '';
+  const rows = roster
+    .map(e => ({e, p: hrProfileFor(e.id)}))
+    .filter(({e, p}) => !q || [e.name, e.id, p.designation, hrDeptLabel(e.department)].join(' ').toLowerCase().includes(q));
+  if(rows.length === 0){
+    wrap.innerHTML = `<div class="loading">${roster.length ? 'No matches.' : 'No employees added yet.'}</div>`;
+    return;
+  }
+  // Probation reviews waiting for the admin (end date reached, not yet Completed)
+  const dueCount = roster.filter(e => hrProbation(hrProfileFor(e.id)).due).length;
+  const snRec = document.getElementById('snRecords');
+  if(snRec) snRec.textContent = dueCount || '';
+
+  wrap.innerHTML = rows.map(({e, p}) => {
+    const pct = hrCompleteness(p);
+    const cls = pct >= 100 ? 'full' : pct >= 50 ? 'mid' : 'low';
+    const sub = [p.designation || 'No designation yet', hrDeptLabel(e.department), e.id].filter(Boolean).join(' · ');
+    const pb = hrProbation(p);
+    const probChip = pb.status === 'Completed' ? ''
+      : pb.due ? `<span class="hr-prob due">Probation review due</span>`
+      : pb.end ? `<span class="hr-prob on">${pb.status === 'Extended' ? 'Probation extended' : 'On probation'} till ${hrEsc(hrFormatDate(pb.end))}</span>`
+      : `<span class="hr-prob on">On probation · add joining date</span>`;
+    return `<button type="button" class="hr-row" data-id="${hrEsc(e.id)}">
+      <span class="hr-av">${hrEsc(getInitials(e.name))}</span>
+      <span class="hr-main"><b>${hrEsc(e.name)}</b><small>${hrEsc(sub)}</small>${probChip}</span>
+      <span class="hr-pct ${cls}" title="Profile completeness">${pct}%</span>
+      <span class="hr-chev">›</span>
+    </button>`;
+  }).join('');
+  wrap.querySelectorAll('.hr-row').forEach(b => { b.onclick = () => openHrEditor(b.getAttribute('data-id')); });
+}
+
+// ---------- Admin edit form ----------
+function openHrEditor(empId){
+  const emp = roster.find(e => e.id === empId);
+  if(!emp) return;
+  hrEditingId = empId;
+  const p = hrProfileFor(empId);
+
+  document.getElementById('hrEdAvatar').textContent = getInitials(emp.name);
+  document.getElementById('hrEdName').textContent = emp.name;
+  document.getElementById('hrEdSub').textContent = [emp.id, hrDeptLabel(emp.department)].filter(Boolean).join(' · ');
+
+  const rep = document.getElementById('hr_reportingTo');
+  rep.innerHTML = '<option value="">—</option>' + roster
+    .filter(e => e.id !== empId)
+    .map(e => `<option value="${hrEsc(e.id)}">${hrEsc(e.name)} (${hrEsc(e.id)})</option>`).join('');
+
+  HR_EDIT_FIELDS.forEach(f => {
+    const el = document.getElementById('hr_' + f);
+    if(!el) return;
+    el.value = p[f] || (f === 'status' ? 'Active' : '');
+  });
+  const pb = hrProbation(p);
+  document.getElementById('hr_probationStatus').value = pb.status;
+  document.getElementById('hr_probationEnd').value = pb.end;
+
+  const msg = document.getElementById('hrEdMsg');
+  msg.textContent = p.updatedAt ? 'Last updated ' + new Date(p.updatedAt).toLocaleString('en-IN') : 'No record yet — fill in and save.';
+  msg.className = 'hr-msg';
+  document.getElementById('hrModal').classList.add('show');
+}
+
+function closeHrEditor(){
+  document.getElementById('hrModal').classList.remove('show');
+  hrEditingId = null;
+}
+
+async function saveHrEditor(){
+  if(!hrEditingId) return;
+  const msg = document.getElementById('hrEdMsg');
+  const data = {};
+  HR_EDIT_FIELDS.forEach(f => { const el = document.getElementById('hr_' + f); data[f] = el ? el.value.trim() : ''; });
+
+  const phoneOk = v => !v || /^[+\d][\d\s-]{6,17}$/.test(v);
+  if(!phoneOk(data.phone) || !phoneOk(data.emergencyPhone)){ msg.textContent = 'Check the phone number — digits, spaces and + only.'; msg.className = 'hr-msg err'; return; }
+  if(data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)){ msg.textContent = 'Check the email address.'; msg.className = 'hr-msg err'; return; }
+  if(data.probationStatus === 'Extended' && !data.probationEnd){ msg.textContent = 'Set the new probation end date to extend it.'; msg.className = 'hr-msg err'; return; }
+  const before = hrProbation(hrProfileFor(hrEditingId));
+  if(data.probationStatus === 'Completed' && before.status !== 'Completed'){
+    const who = (roster.find(e => e.id === hrEditingId) || {}).name || 'this employee';
+    if(!confirm(`Confirm ${who}'s probation as completed?\n\nAnnual Leave will become available to them.`)) return;
+  }
+
+  const btn = document.getElementById('hrEdSave');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  msg.textContent = ''; msg.className = 'hr-msg';
+  const r = await apiCall({action:'saveHrProfile', empId: hrEditingId, ...data});
+  btn.disabled = false; btn.textContent = 'Save';
+
+  if(r && r.success){
+    const emp = roster.find(e => e.id === hrEditingId) || {};
+    const updated = {...hrProfileFor(hrEditingId), ...data, empId: hrEditingId, empName: emp.name, department: emp.department, updatedAt: new Date().toISOString()};
+    hrProfiles = hrProfiles.filter(p => p.empId !== hrEditingId).concat(updated);
+    renderHrList();
+    closeHrEditor();
+    showModal('✅', 'Saved', `${emp.name || 'Employee'}'s record has been updated.`, 1800);
+  } else {
+    msg.textContent = (r && r.error) ? r.error : 'Could not save — check your internet connection and try again.';
+    msg.className = 'hr-msg err';
+  }
+}
+
+function exportHrExcel(){
+  if(roster.length === 0){ alert('No employees to export'); return; }
+  const rows = roster.map(e => {
+    const p = hrProfileFor(e.id);
+    const boss = roster.find(x => x.id === p.reportingTo);
+    return {
+      'Employee ID': e.id, 'Name': e.name, 'Department': hrDeptLabel(e.department),
+      'Designation': p.designation || '', 'Employment Type': p.employmentType || '',
+      'Joining Date': p.joiningDate || '', 'Status': p.status || '',
+      'Reports To': boss ? boss.name : (p.reportingTo || ''),
+      'Date of Birth': p.dob || '', 'Gender': p.gender || '', 'Blood Group': p.bloodGroup || '',
+      'Phone': p.phone || '', 'Email': p.email || '', 'Address': p.address || '', 'City': p.city || '',
+      'Emergency Contact': p.emergencyName || '', 'Relation': p.emergencyRelation || '', 'Emergency Phone': p.emergencyPhone || '',
+      'Notes': p.notes || ''
+    };
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Employees');
+  XLSX.writeFile(wb, 'TAZAT_Employee_Records.xlsx');
+}
+
+// ---------- Staff: My profile (read-only) ----------
+async function openMyProfile(){
+  const empId = (document.getElementById('empCardId').textContent || '').trim();
+  if(!empId || empId === '—') return;
+  const emp = roster.find(e => e.id === empId) || {id: empId, name: document.getElementById('empCardName').textContent};
+
+  document.getElementById('hrVwAvatar').textContent = getInitials(emp.name);
+  document.getElementById('hrVwName').textContent = emp.name;
+  document.getElementById('hrVwSub').textContent = [emp.id, hrDeptLabel(emp.department)].filter(Boolean).join(' · ');
+  const body = document.getElementById('hrVwBody');
+  body.innerHTML = '<div class="loading">Loading…</div>';
+  document.getElementById('hrViewModal').classList.add('show');
+
+  // The server sends staff their work details only; personal, contact and
+  // emergency details stay on the admin side.
+  const p = await apiCall({action:'getHrProfile', empId});
+  if(!p || p.error){ body.innerHTML = '<div class="loading">Could not load your profile right now.</div>'; return; }
+  const boss = roster.find(x => x.id === p.reportingTo);
+  const val = v => v ? hrEsc(v) : '<span class="hr-view-empty">Not added</span>';
+  const row = (label, v) => `<div class="hr-view-row"><span>${label}</span><b>${val(v)}</b></div>`;
+  body.innerHTML =
+    '<div class="hr-group">Work details</div>' +
+    row('Designation', p.designation) +
+    row('Reports to', boss ? boss.name : p.reportingTo) +
+    row('Joining date', hrFormatDate(p.joiningDate)) +
+    row('Time with TAZAT', hrTenure(p.joiningDate)) +
+    row('Probation', (() => {
+      const pb = hrProbation(p);
+      if(pb.status === 'Completed') return 'Completed ✓';
+      if(!pb.end) return 'On probation';
+      return `${pb.status === 'Extended' ? 'Extended' : 'On probation'} till ${hrFormatDate(pb.end)}`;
+    })());
+}
+
+// "2 yrs 3 mos" from a yyyy-mm-dd joining date.
+function hrTenure(joining){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(joining || '');
+  if(!m) return '';
+  const start = new Date(+m[1], +m[2]-1, +m[3]), now = new Date();
+  let months = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
+  if(now.getDate() < start.getDate()) months--;
+  if(months < 0) return '';
+  if(months === 0) return 'Less than a month';
+  const y = Math.floor(months / 12), mo = months % 12;
+  return [y ? `${y} yr${y > 1 ? 's' : ''}` : '', mo ? `${mo} mo${mo > 1 ? 's' : ''}` : ''].filter(Boolean).join(' ');
+}
+
+// Refresh HR records whenever the admin crew list refreshes
+// (on unlock, and after adding or deleting an employee).
+(function(){
+  const originalRenderCrew = renderCrewByDept;
+  renderCrewByDept = async function(){
+    const result = await originalRenderCrew.apply(this, arguments);
+    loadHrList();
+    return result;
+  };
+})();
+</script>
+
+<script>
+// ============================================================
+// LEAVE add-on. Separate from the original app script, which is
+// unchanged. Talks to Leave.gs in Apps Script.
+// ============================================================
+let lvTypes = [];
+let lvWeeklyOff = [0];
+let lvCurrentEmp = '';
+let lvMineData = null;
+let lvAllRequests = [];
+let lvFilter = 'Pending';
+
+const lvEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function lvParse(s){ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2]-1, +m[3]) : null; }
+function lvFmt(s, withYear){ const d = lvParse(s); return d ? d.toLocaleDateString('en-IN', withYear ? {day:'numeric', month:'short', year:'numeric'} : {day:'numeric', month:'short'}) : s; }
+function lvRange(r){
+  if(r.from === r.to) return lvFmt(r.from, true) + (r.halfDay ? ' (half day)' : '');
+  const sameYear = r.from.slice(0,4) === r.to.slice(0,4);
+  return lvFmt(r.from, !sameYear) + ' – ' + lvFmt(r.to, true);
+}
+function lvDaysLabel(n){ return n === 1 ? '1 day' : (n + ' days'); }
+function lvTypeName(code){ const t = lvTypes.find(x => x.code === code); return t ? t.name : code; }
+function lvCountDays(from, to, half){
+  const a = lvParse(from), b = lvParse(to);
+  if(!a || !b || b < a) return 0;
+  let n = 0; const d = new Date(a);
+  while(d <= b){ if(!lvWeeklyOff.includes(d.getDay())) n++; d.setDate(d.getDate() + 1); }
+  return (half && from === to) ? (n ? 0.5 : 0) : n;
+}
+function lvToday(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function lvStore(k, v){ try{ if(v) localStorage.setItem(k, v); else localStorage.removeItem(k); }catch(e){} }
+function lvRead(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }
+
+async function lvLoadTypes(){
+  if(lvTypes.length) return;
+  const r = await apiCall({action:'getLeaveTypes'});
+  if(r && Array.isArray(r.types)){ lvTypes = r.types; lvWeeklyOff = r.weeklyOff || [0]; }
+}
+
+// ---------- Staff: "My leave" card in the check-in dashboard ----------
+// Shown for whoever is checked in / identified on the Check-in screen; hidden otherwise.
+async function lvShowFor(empId){
+  const card = document.getElementById('lvCard');
+  if(!empId){ lvCurrentEmp = ''; card.style.display = 'none'; return; }
+  if(empId === lvCurrentEmp && card.style.display !== 'none'){ return lvLoadMine(); }
+  lvCurrentEmp = empId;
+  lvCloseForm();
+  card.style.display = 'block';
+  document.getElementById('lvBalances').innerHTML = '<div class="loading" style="grid-column:1/-1;">Loading balances…</div>';
+  document.getElementById('lvMine').innerHTML = '<div class="loading">Loading…</div>';
+  await lvLoadTypes();
+  await lvLoadMine();
+}
+
+(function(){
+  const originalRefresh = refreshEmployeeUI;
+  refreshEmployeeUI = async function(empId){
+    const result = await originalRefresh.apply(this, arguments);
+    lvShowFor(empId);
+    return result;
+  };
+  const originalHide = hideEmployeeCard;
+  hideEmployeeCard = function(){
+    lvShowFor('');
+    return originalHide.apply(this, arguments);
+  };
+})();
+
+async function lvLoadMine(){
+  const empId = lvCurrentEmp;
+  const r = await apiCall({action:'getMyLeave', empId});
+  if(empId !== lvCurrentEmp) return; // switched person meanwhile
+  if(!r || !Array.isArray(r.balances)){
+    document.getElementById('lvBalances').innerHTML = '<div class="loading" style="grid-column:1/-1;">Could not load leave — make sure Leave.gs is added to your Apps Script and redeployed.</div>';
+    document.getElementById('lvMine').innerHTML = '';
+    return;
+  }
+  lvMineData = r;
+  if(r.weeklyOff) lvWeeklyOff = r.weeklyOff;
+  document.getElementById('lvYear').textContent = r.year || '';
+  lvRenderBalances();
+  const locked = document.getElementById('lvLocked');
+  if(r.lockedTypes && r.lockedTypes.length){
+    locked.textContent = `🔒 ${r.lockedTypes.join(', ')} becomes available after your probation is confirmed by the admin.`;
+    locked.style.display = 'block';
+  } else {
+    locked.style.display = 'none';
+  }
+  lvRenderMine();
+}
+
+function lvRenderBalances(){
+  document.getElementById('lvBalances').innerHTML = lvMineData.balances.map(b => {
+    if(b.quota === null){
+      return `<div class="lv-bal unpaid"><div class="lv-bal-name">${lvEsc(b.name)}</div>
+        <div class="lv-bal-num">${b.paid ? 'No limit' : 'Unpaid'}</div>
+        <div class="lv-bal-meta">${b.used ? lvDaysLabel(b.used) + ' taken' : 'Use when other leave runs out'}${b.pending ? ' · ' + b.pending + ' pending' : ''}</div></div>`;
+    }
+    const pct = b.quota ? Math.max(0, Math.min(100, b.available / b.quota * 100)) : 0;
+    const meta = [b.used ? b.used + ' used' : '', b.pending ? b.pending + ' pending' : ''].filter(Boolean).join(' · ') || 'None used yet';
+    return `<div class="lv-bal"><div class="lv-bal-name">${lvEsc(b.name)}</div>
+      <div class="lv-bal-num">${b.available}<small>/ ${b.quota}</small></div>
+      <div class="lv-bal-meta">${meta}</div>
+      <div class="lv-bal-bar"><span style="width:${pct}%"></span></div></div>`;
+  }).join('');
+}
+
+function lvRenderMine(){
+  const list = lvMineData.requests || [];
+  const wrap = document.getElementById('lvMine');
+  if(list.length === 0){ wrap.innerHTML = '<div class="loading">No leave requests yet.</div>'; return; }
+  wrap.innerHTML = list.map(r => `
+    <div class="lv-item">
+      <div class="lv-item-top"><b>${lvEsc(lvTypeName(r.type))}</b><span class="lv-badge ${lvEsc(r.status)}">${lvEsc(r.status)}</span></div>
+      <div class="lv-item-sub">${lvEsc(lvRange(r))} · ${lvEsc(lvDaysLabel(r.days))}</div>
+      ${r.reason ? `<div class="lv-item-reason">${lvEsc(r.reason)}</div>` : ''}
+      ${r.adminNote ? `<div class="lv-item-note">Admin: ${lvEsc(r.adminNote)}</div>` : ''}
+      ${r.status === 'Pending' ? `<div class="lv-actions"><button type="button" class="small-btn lv-reject" data-cancel="${lvEsc(r.requestId)}">Cancel request</button></div>` : ''}
+    </div>`).join('');
+  wrap.querySelectorAll('[data-cancel]').forEach(b => { b.onclick = () => lvCancel(b.getAttribute('data-cancel')); });
+}
+
+function lvOpenForm(){
+  const sel = document.getElementById('lvType');
+  const active = (lvMineData && lvMineData.balances) || lvTypes.filter(t => t.active);
+  sel.innerHTML = active.map(t => {
+    const left = t.quota === null || t.quota === undefined ? '' : ` — ${t.available !== undefined ? t.available : t.quota} left`;
+    return `<option value="${lvEsc(t.code)}">${lvEsc(t.name)}${left}</option>`;
+  }).join('');
+  const today = lvToday();
+  document.getElementById('lvFrom').value = today;
+  document.getElementById('lvTo').value = today;
+  document.getElementById('lvFrom').min = today.slice(0,4) + '-01-01';
+  document.getElementById('lvHalf').checked = false;
+  document.getElementById('lvReason').value = '';
+  document.getElementById('lvFormMsg').style.display = 'none';
+  document.getElementById('lvForm').style.display = 'block';
+  document.getElementById('lvApplyBtn').style.display = 'none';
+  lvUpdateDays();
+  document.getElementById('lvForm').scrollIntoView({behavior:'smooth', block:'start'});
+}
+function lvCloseForm(){
+  document.getElementById('lvForm').style.display = 'none';
+  document.getElementById('lvApplyBtn').style.display = 'block';
+}
+function lvUpdateDays(){
+  const from = document.getElementById('lvFrom').value;
+  const toEl = document.getElementById('lvTo');
+  if(from && (!toEl.value || toEl.value < from)) toEl.value = from;
+  toEl.min = from || '';
+  const half = document.getElementById('lvHalf');
+  const single = from && from === toEl.value;
+  half.disabled = !single;
+  if(!single) half.checked = false;
+  const n = lvCountDays(from, toEl.value, half.checked);
+  document.getElementById('lvDays').textContent = from ? (n ? `${lvDaysLabel(n)} of leave` + (lvWeeklyOff.length ? ' (weekly offs not counted)' : '') : 'These dates are weekly offs — no leave needed') : '';
+}
+
+async function lvSubmit(){
+  const msg = document.getElementById('lvFormMsg');
+  const data = {
+    empId: lvCurrentEmp,
+    type: document.getElementById('lvType').value,
+    from: document.getElementById('lvFrom').value,
+    to: document.getElementById('lvTo').value,
+    halfDay: document.getElementById('lvHalf').checked ? 'true' : 'false',
+    reason: document.getElementById('lvReason').value.trim()
+  };
+  if(!data.reason){ msg.textContent = 'Please give a reason.'; msg.style.display = 'block'; return; }
+  if(!lvCountDays(data.from, data.to, data.halfDay === 'true')){ msg.textContent = 'Those dates are all weekly offs — no leave needed.'; msg.style.display = 'block'; return; }
+
+  const btn = document.getElementById('lvSubmitBtn');
+  btn.disabled = true; btn.textContent = 'Sending…';
+  msg.style.display = 'none';
+  const r = await apiCall({action:'applyLeave', ...data});
+  btn.disabled = false; btn.textContent = 'Submit request';
+
+  if(r && r.success){
+    lvCloseForm();
+    showModal('📨', 'Leave request sent', `${lvDaysLabel(r.days)} of ${lvTypeName(data.type)} — your admin will approve or reject it.`, 2600);
+    await lvLoadMine();
+  } else {
+    msg.textContent = (r && r.error) ? r.error : 'Could not send — check your internet connection and try again.';
+    msg.style.display = 'block';
+  }
+}
+
+async function lvCancel(requestId){
+  if(!confirm('Cancel this leave request?')) return;
+  const r = await apiCall({action:'cancelLeave', requestId, empId: lvCurrentEmp});
+  if(!(r && r.success)) alert((r && r.error) || 'Could not cancel — try again');
+  await lvLoadMine();
+}
+
+// ---------- Admin ----------
+async function loadLeaveAdmin(){
+  const wrap = document.getElementById('lvAdminList');
+  if(!wrap || !apiConfigured()) return;
+  await lvLoadTypes();
+  const r = await apiCall({action:'getLeaveRequests'});
+  if(!Array.isArray(r)){
+    wrap.className = 'loading';
+    wrap.textContent = 'Could not load leave requests — make sure Leave.gs is added to your Apps Script and redeployed.';
+    document.getElementById('lvTodayLine').textContent = '';
+    return;
+  }
+  lvAllRequests = r;
+  lvRenderAdmin();
+}
+
+function lvSetFilter(f){
+  lvFilter = f;
+  document.querySelectorAll('#lvFilter .seg-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-f') === f));
+  lvRenderAdmin();
+}
+
+function lvRenderAdmin(){
+  const wrap = document.getElementById('lvAdminList');
+  wrap.className = '';
+  const pending = lvAllRequests.filter(r => r.status === 'Pending');
+  document.getElementById('lvPendingCount').textContent = pending.length ? `${pending.length} pending` : '';
+
+  const today = lvToday();
+  const away = lvAllRequests.filter(r => r.status === 'Approved' && r.from <= today && r.to >= today);
+  document.getElementById('lvTodayLine').textContent = away.length
+    ? 'On leave today: ' + away.map(r => r.empName + (r.halfDay ? ' (half day)' : '')).join(', ')
+    : 'Nobody is on approved leave today.';
+
+  const list = lvFilter === 'Pending' ? pending : lvAllRequests.slice(0, 100);
+  if(list.length === 0){
+    wrap.innerHTML = `<div class="loading">${lvFilter === 'Pending' ? 'No pending requests 🎉' : 'No leave requests yet.'}</div>`;
+    return;
+  }
+  wrap.innerHTML = list.map(r => `
+    <div class="lv-item">
+      <div class="lv-item-top"><b>${lvEsc(r.empName)} <span style="color:var(--faint);font-weight:600;">${lvEsc(r.empId)}</span></b><span class="lv-badge ${lvEsc(r.status)}">${lvEsc(r.status)}</span></div>
+      <div class="lv-item-sub">${lvEsc(lvTypeName(r.type))} · ${lvEsc(lvRange(r))} · ${lvEsc(lvDaysLabel(r.days))}</div>
+      ${r.reason ? `<div class="lv-item-reason">${lvEsc(r.reason)}</div>` : ''}
+      ${r.adminNote ? `<div class="lv-item-note">Note: ${lvEsc(r.adminNote)}</div>` : ''}
+      ${r.status === 'Pending' ? `<div class="lv-actions">
+        <button type="button" class="small-btn lv-approve" data-id="${lvEsc(r.requestId)}" data-d="Approved">Approve</button>
+        <button type="button" class="small-btn lv-reject" data-id="${lvEsc(r.requestId)}" data-d="Rejected">Reject</button>
+      </div>` : ''}
+    </div>`).join('');
+  wrap.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => lvDecide(b.getAttribute('data-id'), b.getAttribute('data-d'), b); });
+}
+
+async function lvDecide(requestId, decision, btn){
+  const req = lvAllRequests.find(r => r.requestId === requestId) || {};
+  let note = '';
+  if(decision === 'Rejected'){
+    note = prompt(`Reason for rejecting ${req.empName || 'this'} leave (optional — the employee will see it):`, '');
+    if(note === null) return;
+  }
+  btn.disabled = true;
+  const r = await apiCall({action:'decideLeave', requestId, decision, note});
+  if(r && r.success){
+    showModal(decision === 'Approved' ? '✅' : '❌', `Leave ${decision.toLowerCase()}`, `${req.empName || 'Employee'} · ${lvTypeName(req.type)} · ${lvDaysLabel(req.days)}`, 1800);
+  } else {
+    alert((r && r.error) || 'Could not update — try again');
+  }
+  await loadLeaveAdmin();
+}
+
+// Refresh leave requests whenever the admin crew list refreshes (on unlock, add/delete employee).
+(function(){
+  const originalRenderCrew = renderCrewByDept;
+  renderCrewByDept = async function(){
+    const result = await originalRenderCrew.apply(this, arguments);
+    loadLeaveAdmin();
+    return result;
+  };
+})();
+</script>
+
+<script>
+// ============================================================
+// WORK HOURS add-on (TAZAT's 8-hour flexible-time process).
+// Separate from the original app script, which is unchanged.
+// Talks to Hours.gs in Apps Script.
+// ============================================================
+let whDayData = null;
+let whMonthData = null;
+let whMine = null;
+let whMineEmp = '';
+let whMineTimer = null;
+
+const whEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function whDur(mins){
+  mins = Math.round(Math.abs(mins || 0));
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return h ? `${h}h${m ? ' ' + String(m).padStart(2,'0') + 'm' : ''}` : `${m}m`;
+}
+function wh12(hhmm){
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm || '');
+  if(!m) return '';
+  let h = +m[1]; const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+  return `${h}:${m[2]} ${ap}`;
+}
+function whTodayKey(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+
+// ---------- Admin ----------
+async function loadHoursAdmin(){
+  if(!apiConfigured()) return;
+  const today = whTodayKey();
+  const dateEl = document.getElementById('whDate'), monthEl = document.getElementById('whMonth');
+  dateEl.max = today; if(!dateEl.value) dateEl.value = today;
+  monthEl.max = today.slice(0, 7); if(!monthEl.value) monthEl.value = today.slice(0, 7);
+  await Promise.all([whLoadDay(), whLoadMonth()]);
+}
+
+async function whLoadDay(){
+  const list = document.getElementById('whDayList');
+  list.className = 'loading'; list.textContent = 'Loading…';
+  const r = await apiCall({action:'getHoursDay', date: document.getElementById('whDate').value || whTodayKey()});
+  if(!r || !Array.isArray(r.rows)){
+    list.textContent = (r && r.error) || 'Could not load work hours — make sure Hours.gs is added to your Apps Script and redeployed.';
+    document.getElementById('whSummary').innerHTML = '';
+    return;
+  }
+  whDayData = r;
+  whRenderDay();
+}
+
+const WH_STATUS = {
+  'Working': ['work', 'Working now'], 'Done': ['ok', '8h done'], 'Extra': ['ok', 'Done + extra'],
+  'Short': ['late', 'Short'], 'Absent': ['bad', 'Absent'], 'Punch-out missing': ['bad', 'Punch-out missing'],
+  'On leave': ['leave', 'On leave'], 'Half-day leave': ['leave', 'Half-day leave'],
+  'Half-day leave (absent other half)': ['leave', 'Half-day leave · absent other half'],
+  'Not in yet': ['', 'Not in yet'], 'Weekly off': ['', 'Weekly off']
+};
+
+function whRenderDay(){
+  const r = whDayData, s = r.summary;
+  const chip = (n, label, cls) => n ? `<span class="sh-chip ${cls}">${n} ${label}</span>` : '';
+  document.getElementById('whSummary').innerHTML =
+    chip(s.working, 'working now', 'work') + chip(s.done + s.extra, 'completed 8h', 'ok') + chip(s.short, 'short', 'late') +
+    chip(s.missingOut, 'punch-out missing', 'bad') + chip(s.onLeave, 'on leave', 'leave') + chip(s.absent, 'absent', 'bad') +
+    chip(s.notInYet, 'not in yet', '') + chip(s.weeklyOff, 'weekly off', '');
+  if(r.isToday) document.getElementById('snHours').textContent = (s.short + s.missingOut) || '';
+
+  const list = document.getElementById('whDayList');
+  list.className = '';
+  if(!r.rows.length){ list.innerHTML = '<div class="loading">No employees added yet.</div>'; return; }
+  const weight = x => ({'Punch-out missing':0, 'Absent':1, 'Short':2, 'Working':3, 'Not in yet':4}[x.status] ?? 5);
+  const rows = r.rows.slice().sort((a, b) => weight(a) - weight(b) || a.empName.localeCompare(b.empName));
+  list.innerHTML = rows.map(x => {
+    const st = WH_STATUS[x.status] || ['', x.status];
+    const dayDiff = x.worked - x.required;
+    const showHours = x.worked || x.status === 'Working' || x.status === 'Short';
+    return `<div class="sh-row">
+      <span class="hr-av">${whEsc(getInitials(x.empName))}</span>
+      <div class="hr-main">
+        <b>${whEsc(x.empName)}</b>
+        <small>${showHours ? `Worked <span class="wh-num">${whEsc(whDur(x.worked))}</span> of ${whEsc(whDur(x.required))}` : whEsc(x.empId)}</small>
+        <div class="sh-chips">
+          ${x.status === 'Short' ? `<span class="sh-chip late">${whEsc(whDur(-dayDiff))} short</span>`
+            : x.status === 'Extra' ? `<span class="sh-chip ok">8h done · +${whEsc(whDur(dayDiff))} extra</span>`
+            : `<span class="sh-chip ${st[0]}">${whEsc(st[1])}</span>`}
+          ${x.dueBefore ? `<span class="sh-chip late">${whEsc(whDur(x.dueBefore))} due from earlier</span>` : ''}
+          ${!x.dueBefore && x.extraBefore ? `<span class="sh-chip">+${whEsc(whDur(x.extraBefore))} extra this month</span>` : ''}
+        </div>
+      </div>
+      ${(x.firstIn || x.lastOut) ? `<div class="sh-times">In <b>${whEsc(wh12(x.firstIn) || '—')}</b><br>Out <b>${whEsc(x.live ? '—' : (wh12(x.lastOut) || '—'))}</b></div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+async function whLoadMonth(){
+  const val = document.getElementById('whMonth').value;
+  const wrap = document.getElementById('whMonthWrap');
+  if(!val){ wrap.textContent = 'Pick a month.'; return; }
+  const [year, month] = val.split('-').map(Number);
+  wrap.className = 'loading'; wrap.textContent = 'Loading…';
+  const r = await apiCall({action:'getHoursMonth', year, month});
+  if(!r || !Array.isArray(r.rows)){ wrap.textContent = (r && r.error) || 'Could not load the monthly report.'; return; }
+  whMonthData = r;
+  wrap.className = '';
+  const through = r.throughDate ? new Date(r.throughDate + 'T00:00:00').toLocaleDateString('en-IN', {day:'numeric', month:'short'}) : '';
+  const rows = r.rows.slice().sort((a, b) => b.stats.short - a.stats.short || b.stats.absent - a.stats.absent || a.empName.localeCompare(b.empName));
+  wrap.innerHTML = `<div class="hint" style="margin:0 0 4px;">Finished days up to ${whEsc(through)} (today is added tomorrow).</div>
+    <table><tr><th>Employee</th><th class="num">Days worked</th><th class="num">Absent</th><th class="num">Leave</th><th class="num">Hours worked</th><th class="num">Hours needed</th><th class="num">Overtime</th><th class="num">Short (deduct)</th><th class="num">Punch-out missing</th></tr>
+    ${rows.map(x => { const s = x.stats; return `<tr>
+      <td><b>${whEsc(x.empName)}</b><br><span style="color:var(--faint);">${whEsc(x.empId)}</span></td>
+      <td class="num">${s.present}${s.offDaysWorked ? `<br><span style="color:var(--faint);">${s.offDaysWorked} on Sun</span>` : ''}</td>
+      <td class="num">${s.absent ? `<span class="sh-chip bad">${s.absent}</span>` : '0'}</td>
+      <td class="num">${s.leave || 0}</td>
+      <td class="num">${whEsc(whDur(s.worked))}</td>
+      <td class="num">${whEsc(whDur(s.required))}</td>
+      <td class="num">${s.overtime ? `<span class="sh-chip ok">${whEsc(whDur(s.overtime))}</span>` : '—'}</td>
+      <td class="num">${s.short ? `<span class="sh-chip late">${whEsc(whDur(s.short))}</span>` : '—'}</td>
+      <td class="num">${s.missingOut ? `<span class="sh-chip bad">${s.missingOut}</span>` : '0'}</td></tr>`; }).join('')}
+    </table>`;
+}
+
+function whExportMonth(){
+  if(!whMonthData || !whMonthData.rows.length){ alert('No data to export'); return; }
+  const hrs = m => Math.round((m || 0) / 60 * 100) / 100;
+  // Column order matches the "Hours import" sheet of TAZAT_Payroll_Template.xlsx — keep in sync.
+  const rows = whMonthData.rows.map(x => ({
+    'Employee ID': x.empId, 'Name': x.empName,
+    'Working days in month': x.stats.monthWorkingDays, 'Days worked': x.stats.present, 'Sundays worked': x.stats.offDaysWorked,
+    'Absent days': x.stats.absent, 'Leave days (all)': x.stats.leave, 'Unpaid leave days': x.stats.unpaidLeave,
+    'Hours worked': hrs(x.stats.worked), 'Hours needed': hrs(x.stats.required),
+    'Overtime hours': hrs(x.stats.overtime), 'Short hours': hrs(x.stats.short),
+    'Punch-outs missing': x.stats.missingOut
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  const label = `${whMonthData.year}-${String(whMonthData.month).padStart(2,'0')}`;
+  XLSX.utils.book_append_sheet(wb, ws, 'Hours ' + label);
+  XLSX.writeFile(wb, `TAZAT_Work_Hours_${label}.xlsx`);
+}
+
+// ---------- Staff: today's target under the name card ----------
+async function whShowMine(empId){
+  const line = document.getElementById('myShiftLine');
+  if(whMineTimer){ clearInterval(whMineTimer); whMineTimer = null; }
+  if(!empId){ line.style.display = 'none'; return; }
+  const r = await apiCall({action:'getMyHours', empId});
+  if(!r || r.error || !document.getElementById('empCard').classList.contains('show')){ line.style.display = 'none'; return; }
+  whMine = r; whMineEmp = empId;
+  whRenderMine();
+  if(r.openSince) whMineTimer = setInterval(whRenderMine, 30000);
+}
+
+function whRenderMine(){
+  const r = whMine, line = document.getElementById('myShiftLine');
+  if(!r) return;
+  const live = r.openSince ? Math.max(0, Math.round((Date.now() - new Date(r.openSince).getTime()) / 60000)) : 0;
+  const worked = r.workedDone + live;
+  const target = r.targetToday;
+  const left = Math.max(0, target - worked);
+  const targetText = r.dueFromEarlier ? `${whDur(target)} (${whDur(r.requiredToday)} + ${whDur(r.dueFromEarlier)} due)` : whDur(target);
+  const extra = r.extraThisMonth ? ` · <span style="color:var(--green);font-weight:700;">+${whEsc(whDur(r.extraThisMonth))} extra this month</span>` : '';
+  let html;
+  if(r.status === 'On leave'){ html = '🌴 <span><b>On leave today</b></span>'; }
+  else if(r.status === 'Weekly off' && !worked){ html = '🛌 <span><b>Weekly off</b> · any work today counts as extra</span>'; }
+  else if(r.openSince){
+    html = left
+      ? `⏱ <span><b>${whEsc(whDur(worked))}</b> of ${whEsc(targetText)} · can leave after <b>${whEsc(new Date(Date.now() + left * 60000).toLocaleTimeString('en-IN', {hour:'numeric', minute:'2-digit'}))}</b>${extra}</span>`
+      : `✅ <span><b>${whEsc(whDur(worked))}</b> done — today's ${whEsc(targetText)} complete, extra time is overtime${extra}</span>`;
+  } else if(worked){
+    html = left
+      ? `⏱ <span>Today <b>${whEsc(whDur(worked))}</b> of ${whEsc(targetText)} · <b>${whEsc(whDur(left))}</b> carries to tomorrow${extra}</span>`
+      : `✅ <span>Today <b>${whEsc(whDur(worked))}</b> — target ${whEsc(targetText)} done${extra}</span>`;
+  } else {
+    html = `🎯 <span>Today's target: <b>${whEsc(targetText)}</b>${extra}</span>`;
+  }
+  line.innerHTML = html;
+  line.style.display = 'flex';
+}
+
+(function(){
+  const originalRefresh = refreshEmployeeUI;
+  refreshEmployeeUI = async function(empId){
+    const result = await originalRefresh.apply(this, arguments);
+    whShowMine(empId);
+    return result;
+  };
+  const originalHide = hideEmployeeCard;
+  hideEmployeeCard = function(){
+    document.getElementById('myShiftLine').style.display = 'none';
+    if(whMineTimer){ clearInterval(whMineTimer); whMineTimer = null; }
+    return originalHide.apply(this, arguments);
+  };
+  const originalRenderCrew = renderCrewByDept;
+  renderCrewByDept = async function(){
+    const result = await originalRenderCrew.apply(this, arguments);
+    loadHoursAdmin();
+    return result;
+  };
+})();
+</script>
+
+<script>
+// ============================================================
+// NAVIGATION add-on: role-based bottom menu + organised Admin.
+// Separate from the original app script, which is unchanged.
+//
+//   Nobody logged in (app just opened):          Check-in | Admin
+//   An employee has checked in / logged in:      Check-in   (Admin hidden for them)
+//   Admin logged in first (then checks in):      Check-in | Admin
+//   The admin's phone remembers it is the admin phone until Sign Out,
+//   so Admin never disappears there.
+//   Backup admin entry on any phone: tap the "T" logo 3 times.
+// Leave lives inside the employee's check-in dashboard (leave add-on).
+// ============================================================
+const NAV_ADMIN_DEVICE = 'tazat_admin_device';
+let navAdminRevealed = false;
+
+function navGet(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }
+function navSet(k, v){ try{ if(v) localStorage.setItem(k, v); else localStorage.removeItem(k); }catch(e){} }
+navSet('tazat_device_emp', ''); // flag from an earlier version, no longer used
+
+function isAdminDevice(){ return navGet(NAV_ADMIN_DEVICE) === '1' || adminUnlocked; }
+// Phone with a saved punch-in (the original app stores it at punch IN and removes it at punch OUT).
+function savedMobileSession(){
+  try{ return isMobileDevice() ? JSON.parse(localStorage.getItem('tazat_last_emp') || 'null') : null; }catch(e){ return null; }
+}
+function employeeLoggedIn(){
+  return document.getElementById('empCard').classList.contains('show') || !!savedMobileSession();
+}
+
+function updateNav(){
+  const showAdmin = isAdminDevice() || navAdminRevealed || !employeeLoggedIn();
+  const tabAdmin = document.getElementById('tabAdmin');
+  tabAdmin.style.display = showAdmin ? '' : 'none';
+  // If Admin was open and just got hidden, go back to Check-in.
+  if(!showAdmin && tabAdmin.classList.contains('active')) switchTab('punch');
+}
+
+// Every login / check-in path ends in refreshEmployeeUI; leaving it ends in hideEmployeeCard.
+(function(){
+  const originalRefresh = refreshEmployeeUI;
+  refreshEmployeeUI = async function(){
+    const result = await originalRefresh.apply(this, arguments);
+    updateNav();
+    return result;
+  };
+  const originalHide = hideEmployeeCard;
+  hideEmployeeCard = function(){
+    // Original quirk: on a phone, when GPS finishes loading the app calls this because the desktop
+    // name list is empty — which wiped the restored dashboard of an employee still punched in.
+    // Keep the dashboard (name card, hours, leave) while that phone has a saved punch-in.
+    const saved = savedMobileSession();
+    const shownFor = (document.getElementById('empCardId').textContent || '').trim();
+    if(saved && saved.empId === shownFor && !document.getElementById('empSelect').value){ updateNav(); return; }
+    const result = originalHide.apply(this, arguments);
+    updateNav();
+    return result;
+  };
+})();
+
+// After a successful punch-out: the original "Thank you" message shows for 5 s, then the app
+// goes back to the home screen, ready for the next person (menu back to Check-in | Admin).
+const NAV_HOME_AFTER_OUT_MS = 5000;
+function navGoHome(empId){
+  // Someone else checked in meanwhile? Leave their screen alone.
+  const shownFor = (document.getElementById('empCardId').textContent || '').trim();
+  if(document.getElementById('empCard').classList.contains('show') && shownFor !== empId) return;
+  document.getElementById('greetModal').classList.remove('show');
+  document.getElementById('outDetails').classList.remove('show');
+  const scanStatus = document.getElementById('scanStatus');
+  scanStatus.style.display = 'none'; scanStatus.textContent = '';
+  document.getElementById('lastPunch').textContent = '';
+  document.getElementById('empSelect').value = '';
+  pendingPunch = null;
+  updateScanButtonColor('IN');
+  onEmployeeChange();          // original: resets the desktop buttons and clears the dashboard
+  hideEmployeeCard();          // (also on phones)
+  switchTab('punch');
+  window.scrollTo(0, 0);
+  updateNav();
+}
+(function(){
+  const originalSave = savePunch;
+  savePunch = async function(type){
+    const empId = pendingPunch && pendingPunch.empId;
+    const result = await originalSave.apply(this, arguments);
+    const punchedOut = type === 'OUT' && /^✓ Punched OUT/.test(document.getElementById('lastPunch').textContent || '');
+    if(punchedOut && empId) setTimeout(() => navGoHome(empId), NAV_HOME_AFTER_OUT_MS);
+    return result;
+  };
+})();
+
+// Admin PIN accepted -> this becomes an admin phone. Sign Out -> back to staff/fresh phone.
+(function(){
+  const originalCheckPin = checkPin;
+  checkPin = function(){
+    const result = originalCheckPin.apply(this, arguments);
+    if(adminUnlocked){ navSet(NAV_ADMIN_DEVICE, '1'); navAdminRevealed = false; updateNav(); showAdminSection(currentAdminSection()); }
+    return result;
+  };
+  const originalSignOut = adminSignOut;
+  adminSignOut = function(){
+    const result = originalSignOut.apply(this, arguments);
+    navSet(NAV_ADMIN_DEVICE, '');
+    navAdminRevealed = false;
+    updateNav();
+    return result;
+  };
+})();
+
+// Hidden admin entry: tap the T logo 3 times within 1.5 s.
+(function(){
+  let taps = [];
+  const logo = document.querySelector('.brand-mark');
+  if(!logo) return;
+  logo.addEventListener('click', () => {
+    const now = Date.now();
+    taps = taps.filter(t => now - t < 1500).concat(now);
+    if(taps.length >= 3){
+      taps = [];
+      navAdminRevealed = true;
+      updateNav();
+      switchTab('admin');
+    }
+  });
+})();
+
+// ---------- Admin sections ----------
+function currentAdminSection(){
+  let s = 'team';
+  try{ s = sessionStorage.getItem('tazat_admin_section') || 'team'; }catch(e){}
+  return document.querySelector(`[data-admin-section="${s}"]`) ? s : 'team';
+}
+function showAdminSection(sec){
+  document.querySelectorAll('[data-admin-section]').forEach(el => {
+    el.classList.toggle('admin-section-hidden', el.getAttribute('data-admin-section') !== sec);
+  });
+  document.querySelectorAll('#adminSubnav .subnav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-sec') === sec));
+  try{ sessionStorage.setItem('tazat_admin_section', sec); }catch(e){}
+  const content = document.getElementById('adminContent');
+  if(content && content.style.display !== 'none'){
+    const bar = document.getElementById('adminSubnav');
+    if(bar && window.scrollY > bar.offsetTop) window.scrollTo(0, Math.max(0, document.querySelector('.admin-stats').offsetTop - 70));
+  }
+}
+
+function updateAdminStats(){
+  const content = document.getElementById('adminContent');
+  if(!content || content.style.display === 'none') return;
+  const working = document.querySelectorAll('#crewByDept .admin-live-timer').length;
+  const pending = (typeof lvAllRequests !== 'undefined') ? lvAllRequests.filter(r => r.status === 'Pending').length : 0;
+  document.getElementById('stWorking').textContent = working;
+  document.getElementById('stLeave').textContent = pending;
+  document.getElementById('stStaff').textContent = roster.length;
+  document.getElementById('snLeave').textContent = pending ? pending : '';
+  document.querySelector('.admin-stats .stat').classList.toggle('working', working > 0);
+  document.getElementById('stLeaveTile').classList.toggle('warn', pending > 0);
+}
+setInterval(updateAdminStats, 2000);
+
+// Initial state
+showAdminSection(currentAdminSection());
+updateNav();
 </script>
 
 </body>
