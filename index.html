@@ -676,7 +676,7 @@
     <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
     <h2>Admin access</h2>
     <p>Enter Admin PIN to view attendance data</p>
-    <input type="password" id="adminPinInput" maxlength="4" placeholder="••••">
+    <input type="password" id="adminPinInput" maxlength="8" inputmode="numeric" autocomplete="off" placeholder="••••••">
     <div><button class="small-btn" onclick="checkPin()">Unlock</button></div>
     <div class="status-box err" id="pinError" style="display:none;max-width:220px;margin:12px auto 0;">Wrong PIN</div>
   </div>
@@ -996,7 +996,7 @@ let cachedLog = [];
 let currentCoords = null;
 let pendingPunch = null;
 let currentWorkType = '';
-const ADMIN_PIN = "5055"; // change this to your own 4-digit PIN
+let ADMIN_PIN = null; // checked on the server now (Security.gs)
 let adminUnlocked = false;
 
 function apiConfigured(){ return API_URL && API_URL.indexOf("PASTE_YOUR") === -1; }
@@ -3504,6 +3504,103 @@ updateNav();
     who = null; last = null;
     if(watcherId){ try{ BG.removeWatcher({id: watcherId}); }catch(e){} watcherId = null; }
     origStop && origStop();   // also clears the website timer if it was the fallback
+  };
+})();
+</script>
+
+<script>
+/* ===== Security add-on =====
+   The admin PIN is no longer in this page. "Unlock" sends the PIN to the server (Security.gs),
+   which returns an admin key valid for 12 hours. Every request from this device then carries
+   that key; admin-only requests are refused by the server without it.
+   Loaded LAST so it wraps the final versions of checkPin / adminSignOut / apiCall / apiPost. */
+(function(){
+  const KEY = 'tazat_admin_key', EXP = 'tazat_admin_key_exp';
+  const ss = {
+    get(k){ try{ return sessionStorage.getItem(k); }catch(e){ return null; } },
+    set(k, v){ try{ sessionStorage.setItem(k, v); }catch(e){} },
+    del(k){ try{ sessionStorage.removeItem(k); }catch(e){} }
+  };
+  function adminKey(){
+    const k = ss.get(KEY), exp = Number(ss.get(EXP) || 0);
+    if(k && exp > Date.now()) return k;
+    if(k){ ss.del(KEY); ss.del(EXP); }
+    return '';
+  }
+  // Admin sessions from before this update have no key: make them log in again.
+  if(ss.get('tazat_admin_unlocked') === 'true' && !adminKey()){
+    ss.del('tazat_admin_unlocked');
+    adminUnlocked = false;
+  }
+
+  let tzEmp = '';   // employee currently shown on this device (for "own data only" requests)
+  ['renderTodayActivity', 'updateCheckInUI'].forEach(name => {
+    const orig = window[name];
+    if(typeof orig !== 'function') return;
+    window[name] = function(empId){ if(empId) tzEmp = empId; return orig.apply(this, arguments); };
+  });
+
+  const rawCall = apiCall, rawPost = apiPost;
+  let expiredShown = false;
+  function onDenied(){
+    ss.del(KEY); ss.del(EXP);
+    if(adminUnlocked && !expiredShown){
+      expiredShown = true;
+      adminSignOut();
+      const err = document.getElementById('pinError');
+      if(err){ err.textContent = 'Admin login expired. Please enter the PIN again.'; err.style.display = 'block'; }
+      setTimeout(() => { expiredShown = false; }, 3000);
+    }
+  }
+
+  apiCall = async function(params){
+    params = Object.assign({}, params);
+    const k = adminKey();
+    if(k) params.adminKey = k;
+    else if((params.action === 'getLog' || params.action === 'getLatestPings') && !params.empId && tzEmp) params.empId = tzEmp;
+    const r = await rawCall(params);
+    if(r && r.error === 'ADMIN_LOGIN_REQUIRED'){ onDenied(); return null; }
+    return r;
+  };
+  apiPost = async function(payload){
+    payload = Object.assign({}, payload);
+    const k = adminKey();
+    if(k && payload.action !== 'adminLogin') payload.adminKey = k;
+    const r = await rawPost(payload);
+    if(r && r.error === 'ADMIN_LOGIN_REQUIRED'){ onDenied(); return null; }
+    return r;
+  };
+
+  const prevCheckPin = checkPin;
+  let busy = false;
+  checkPin = async function(){
+    if(busy) return;
+    const input = document.getElementById('adminPinInput');
+    const err = document.getElementById('pinError');
+    const val = (input.value || '').trim();
+    if(!val) return;
+    busy = true;
+    err.style.display = 'none';
+    const r = await rawPost({action:'adminLogin', pin: val});
+    busy = false;
+    if(r && r.success && r.key){
+      ss.set(KEY, r.key);
+      ss.set(EXP, String(r.expires || (Date.now() + 12*3600000)));
+      ADMIN_PIN = val;              // let the original unlock code run once...
+      try{ prevCheckPin(); } finally { ADMIN_PIN = null; }   // ...then forget the PIN again
+      input.value = '';
+    } else {
+      err.textContent = (r && r.error) ? r.error : 'Could not reach the server. Check the internet and try again.';
+      err.style.display = 'block';
+    }
+  };
+
+  const prevSignOut = adminSignOut;
+  adminSignOut = function(){
+    const k = adminKey();
+    if(k) rawCall({action:'adminLogout', adminKey: k});
+    ss.del(KEY); ss.del(EXP);
+    return prevSignOut.apply(this, arguments);
   };
 })();
 </script>
