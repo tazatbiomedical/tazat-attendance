@@ -3231,5 +3231,281 @@ showAdminSection(currentAdminSection());
 updateNav();
 </script>
 
+<style>
+  .mp-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0;}
+  .mp-bar input,.mp-bar select{flex:1 1 140px;min-width:0;margin:0;}
+  .mp-layer{display:inline-flex;border:1px solid #e3e5ea;border-radius:10px;overflow:hidden;flex-shrink:0;}
+  .mp-layer button{border:0;background:#fff;color:#444;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer;width:auto;margin:0;border-radius:0;box-shadow:none;}
+  .mp-layer button.on{background:var(--maroon);color:#fff;}
+  #mpMap{height:420px;border-radius:12px;border:1px solid #e6e8ee;background:#dfe3ea;z-index:0;}
+  @media (max-width:480px){#mpMap{height:360px;}}
+  .mp-status{font-size:11.5px;color:#6b7280;margin:6px 0 2px;display:flex;justify-content:space-between;gap:8px;}
+  .mp-list{margin-top:8px;}
+  .mp-row{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #f0f1f4;cursor:pointer;}
+  .mp-row:last-child{border-bottom:0;}
+  .mp-row .nm{font-weight:700;font-size:13.5px;}
+  .mp-row .sub{font-size:11.5px;color:#6b7280;}
+  .mp-row .when{margin-left:auto;font-size:11.5px;font-weight:700;white-space:nowrap;}
+  .mp-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+  .mp-pin{position:relative;}
+  .mp-pin .face{width:38px;height:38px;border-radius:50%;border:3px solid #1f9d55;background:#f9eef0 center/cover no-repeat;
+     color:#7a1626;font:800 12px/32px -apple-system,'Segoe UI',Roboto,Arial,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.35);box-sizing:border-box;}
+  .mp-pin .tag{position:absolute;top:40px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(17,24,39,.85);color:#fff;
+     font:700 10.5px/1 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;padding:3px 6px;border-radius:6px;}
+  .mp-pop b{color:#7a1626;} .mp-pop a{display:inline-block;margin-top:6px;font-weight:700;color:#7a1626;}
+</style>
+<script>
+/* ===== Admin: Live Map =====
+   Satellite (Esri World Imagery, free, no key) or street map (OpenStreetMap) with every employee's
+   latest location and the day's route. Data: getPingsDay (Hours.gs) + getHoursDay for on-duty status.
+   Refreshes every minute while the Map section is open and showing today. */
+(function(){
+  const team = document.querySelector('[data-admin-section="team"]');
+  const bar = document.getElementById('adminSubnav');
+  if(!team || !bar) return;
+
+  // Menu button right after "Team"
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'subnav-btn'; btn.setAttribute('data-sec', 'map');
+  btn.textContent = 'Map';
+  btn.onclick = () => showAdminSection('map');
+  const teamBtn = bar.querySelector('[data-sec="team"]');
+  teamBtn.parentNode.insertBefore(btn, teamBtn.nextSibling);
+
+  const sec = document.createElement('section');
+  sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'map');
+  sec.innerHTML = `
+    <div class="card-title">
+      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5V4l-6 2.5L9 4z"/><path d="M9 4v13M15 6.5v13"/></svg></span>
+      Live map
+    </div>
+    <p class="card-sub">Where your team is now, and the route they took. Location is recorded only between Punch IN and Punch OUT.</p>
+    <div class="mp-bar">
+      <input type="date" id="mpDate">
+      <select id="mpWho"><option value="">Everyone</option></select>
+      <span class="mp-layer"><button type="button" id="mpSat" class="on">Satellite</button><button type="button" id="mpStreet">Street</button></span>
+    </div>
+    <div id="mpMap"></div>
+    <div class="mp-status"><span id="mpInfo">Loading…</span><span id="mpUpdated"></span></div>
+    <div class="mp-list" id="mpList"></div>`;
+  team.parentNode.insertBefore(sec, team.nextSibling);
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const todayKey = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+  const ROUTE_COLORS = ['#ff3b30','#ffcc00','#34c759','#0a84ff','#ff9f0a','#bf5af2','#64d2ff','#ff375f'];
+  const STALE_MIN = 10;
+
+  let map = null, sat = null, street = null, layer = null, data = null, hours = {}, timer = null, loading = false, fitted = false;
+  $('mpDate').value = todayKey();
+  $('mpDate').max = todayKey();
+
+  function loadLeaflet(){
+    if(window.L) return Promise.resolve();
+    return new Promise((ok, fail) => {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+      document.head.appendChild(css);
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+      s.onload = ok; s.onerror = fail;
+      document.head.appendChild(s);
+    });
+  }
+
+  function makeMap(){
+    map = L.map('mpMap', {zoomControl:true, attributionControl:true}).setView([12.97, 80.2], 11);
+    sat = L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Imagery © Esri'}),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, opacity:.7}),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom:19})
+    ]);
+    street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'});
+    sat.addTo(map);
+    layer = L.layerGroup().addTo(map);
+    $('mpSat').onclick = () => { map.removeLayer(street); sat.addTo(map); $('mpSat').classList.add('on'); $('mpStreet').classList.remove('on'); };
+    $('mpStreet').onclick = () => { map.removeLayer(sat); street.addTo(map); $('mpStreet').classList.add('on'); $('mpSat').classList.remove('on'); };
+  }
+
+  function ago(iso){
+    const m = Math.round((Date.now() - new Date(iso).getTime())/60000);
+    return m < 1 ? 'just now' : m < 60 ? m+' min ago' : Math.floor(m/60)+'h '+(m%60)+'m ago';
+  }
+  function timeOf(iso){ return new Date(iso).toLocaleTimeString('en-IN', {hour:'numeric', minute:'2-digit'}); }
+  function initials(n){ return String(n||'?').trim().split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase(); }
+
+  // green = on duty & recent; amber = on duty but no update for 10+ min; grey = punched out / past day
+  function stateOf(p){
+    const last = p.points[p.points.length-1];
+    const isToday = data.date === todayKey();
+    const working = isToday && hours[p.empId] === 'Working';
+    if(!working) return {color:'#8a8f98', label: isToday ? 'Punched out' : 'Last point of the day'};
+    const mins = (Date.now() - new Date(last[2]).getTime())/60000;
+    return mins > STALE_MIN ? {color:'#f59e0b', label:'On duty · no update for '+Math.round(mins)+' min'}
+                            : {color:'#1f9d55', label:'On duty'};
+  }
+
+  function draw(){
+    if(!map || !data) return;
+    layer.clearLayers();
+    const who = $('mpWho').value;
+    const people = Object.values(data.people).filter(p => !who || p.empId === who);
+    const bounds = [];
+    people.forEach((p, i) => {
+      const pts = p.points.map(x => [x[0], x[1]]);
+      const st = stateOf(p);
+      const last = p.points[p.points.length-1];
+      if(pts.length > 1){
+        L.polyline(pts, {color: ROUTE_COLORS[i % ROUTE_COLORS.length], weight: who ? 5 : 3, opacity:.9}).addTo(layer);
+        if(who){ // small dots with times along the selected person's route
+          p.points.forEach(x => L.circleMarker([x[0], x[1]], {radius:3, color:'#fff', weight:1, fillColor:ROUTE_COLORS[i % ROUTE_COLORS.length], fillOpacity:1})
+            .bindTooltip(timeOf(x[2])).addTo(layer));
+        }
+        L.circleMarker(pts[0], {radius:6, color:'#fff', weight:2, fillColor:'#111827', fillOpacity:1}).bindTooltip('Start '+timeOf(p.points[0][2])).addTo(layer);
+      }
+      const photo = (typeof hrPhotoOf === 'function') ? hrPhotoOf(p.empId) : '';
+      const face = photo ? `<div class="face" style="border-color:${st.color};background-image:url('${photo.replace(/'/g,'%27')}')"></div>`
+                         : `<div class="face" style="border-color:${st.color}">${esc(initials(p.empName))}</div>`;
+      const icon = L.divIcon({className:'mp-pin', html: face + `<div class="tag">${esc(p.empName.split(' ')[0])}</div>`, iconSize:[38,38], iconAnchor:[19,19]});
+      const g = `https://www.google.com/maps/search/?api=1&query=${last[0]},${last[1]}`;
+      L.marker([last[0], last[1]], {icon, zIndexOffset: st.color === '#1f9d55' ? 1000 : 0}).addTo(layer)
+        .bindPopup(`<div class="mp-pop"><b>${esc(p.empName)}</b><br>${esc(st.label)}<br>Last seen ${timeOf(last[2])} (${ago(last[2])})<br>${p.points.length} points today<br><a href="${g}" target="_blank" rel="noopener">Open in Google Maps ↗</a></div>`);
+      pts.forEach(x => bounds.push(x));
+    });
+    if(bounds.length && !fitted){ map.invalidateSize(); map.fitBounds(bounds, {padding:[40,40], maxZoom:16, animate:false}); fitted = true; }
+
+    const all = Object.values(data.people);
+    const onDuty = all.filter(p => stateOf(p).color !== '#8a8f98').length;
+    $('mpInfo').textContent = all.length
+      ? `${all.length} with location${data.date === todayKey() ? ` · ${onDuty} on duty` : ''}`
+      : (data.date === todayKey() ? 'No locations yet today.' : 'No locations recorded that day.');
+    $('mpList').innerHTML = all.sort((a,b) => a.empName.localeCompare(b.empName)).map(p => {
+      const st = stateOf(p), last = p.points[p.points.length-1];
+      return `<div class="mp-row" data-id="${esc(p.empId)}"><span class="mp-dot" style="background:${st.color}"></span>
+        <div><div class="nm">${esc(p.empName)}</div><div class="sub">${esc(st.label)} · ${p.points.length} points</div></div>
+        <span class="when">${data.date === todayKey() ? ago(last[2]) : timeOf(last[2])}</span></div>`;
+    }).join('');
+    $('mpList').querySelectorAll('.mp-row').forEach(r => r.onclick = () => {
+      $('mpWho').value = r.getAttribute('data-id'); fitted = false; draw();
+      $('mpMap').scrollIntoView({behavior:'smooth', block:'center'});
+    });
+  }
+
+  async function load(){
+    if(loading) return;
+    loading = true;
+    try{
+      const date = $('mpDate').value || todayKey();
+      const [pd, hd] = await Promise.all([apiCall({action:'getPingsDay', date}), apiCall({action:'getHoursDay', date})]);
+      if(!pd || !pd.people){
+        $('mpInfo').textContent = 'Could not load the map data. Check that the latest Hours.gs is deployed.';
+        return;
+      }
+      data = pd;
+      hours = {};
+      ((hd && hd.rows) || []).forEach(r => hours[r.empId] = r.status);
+      const sel = $('mpWho'), keep = sel.value;
+      const names = Object.values(pd.people).map(p => [p.empId, p.empName]);
+      (typeof roster !== 'undefined' ? roster : []).forEach(e => { if(!names.some(n => n[0] === e.id)) names.push([e.id, e.name]); });
+      sel.innerHTML = '<option value="">Everyone</option>' + names.sort((a,b) => String(a[1]).localeCompare(b[1]))
+        .map(n => `<option value="${esc(n[0])}">${esc(n[1])}</option>`).join('');
+      sel.value = keep;
+      $('mpUpdated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN', {hour:'numeric', minute:'2-digit'});
+      draw();
+    } finally { loading = false; }
+  }
+
+  async function open(){
+    try{ await loadLeaflet(); }catch(e){ $('mpInfo').textContent = 'Could not load the map. Check the internet connection.'; return; }
+    if(!map) makeMap();
+    setTimeout(() => map.invalidateSize(), 50);
+    load();
+    clearInterval(timer);
+    timer = setInterval(() => {
+      const visible = !sec.classList.contains('admin-section-hidden') && document.getElementById('adminContent').style.display !== 'none' && !document.hidden;
+      if(visible && $('mpDate').value === todayKey()) load();
+    }, 60000);
+  }
+
+  $('mpDate').onchange = () => { fitted = false; load(); };
+  $('mpWho').onchange = () => { fitted = false; draw(); };
+
+  const origShow = showAdminSection;
+  showAdminSection = function(s){
+    const r = origShow.apply(this, arguments);
+    if(s === 'map') open(); else clearInterval(timer);
+    return r;
+  };
+  if(currentAdminSection() === 'map') showAdminSection('map');
+})();
+</script>
+
+<script>
+/* ===== TAZAT Android app add-on =====
+   Runs ONLY inside the TAZAT Android app (Capacitor). In a normal browser it does nothing,
+   so the website keeps working exactly as before.
+   Inside the app: Punch IN starts phone-level background tracking (works with the screen
+   locked, shows a "tracking" notification); Punch OUT stops it. Pings go to the same
+   logPing action / Pings tab as before, at most every 3 minutes, or sooner after moving 300 m. */
+(function(){
+  var Cap = window.Capacitor;
+  if(!Cap || typeof Cap.isNativePlatform !== 'function' || !Cap.isNativePlatform()) return;
+  var BG = Cap.Plugins && Cap.Plugins.BackgroundGeolocation;
+  if(!BG) return;
+
+  var PING_EVERY_MS = 180000;   // same 3 minutes as the website
+  var PING_IF_MOVED_M = 300;    // or sooner if moved this far
+  var watcherId = null, starting = false, who = null, last = null;
+  var origStart = window.startLocationPinging, origStop = window.stopLocationPinging;
+
+  function metres(a, b){
+    var R = 6371000, toR = Math.PI/180;
+    var dLat = (b.lat-a.lat)*toR, dLng = (b.lng-a.lng)*toR;
+    var x = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(a.lat*toR)*Math.cos(b.lat*toR)*Math.sin(dLng/2)*Math.sin(dLng/2);
+    return 2*R*Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
+  }
+
+  function onLocation(loc, err){
+    if(err){
+      if(err.code === 'NOT_AUTHORIZED'){
+        if(confirm('TAZAT needs location permission to record your work location while punched in.\n\nOpen settings now?')) BG.openSettings();
+      }
+      return;
+    }
+    if(!loc || !who) return;
+    var here = {lat: loc.latitude, lng: loc.longitude, t: Date.now()};
+    if(last && (here.t - last.t) < PING_EVERY_MS && metres(last, here) < PING_IF_MOVED_M) return;
+    last = here;
+    apiCall({action:'logPing', empId: who.empId, empName: who.empName,
+             lat: here.lat.toFixed(5), lng: here.lng.toFixed(5)});
+  }
+
+  window.startLocationPinging = function(empId, empName){
+    who = {empId: empId, empName: empName};
+    if(watcherId || starting) return;
+    starting = true; last = null;
+    try{
+      Promise.resolve(BG.addWatcher({
+        backgroundTitle: 'TAZAT - punched in',
+        backgroundMessage: 'Your work location is recorded until you punch out.',
+        requestPermissions: true,
+        stale: false,
+        distanceFilter: 25
+      }, onLocation)).then(function(id){
+                             starting = false;
+                             if(!who){ try{ BG.removeWatcher({id: id}); }catch(e){} return; } // punched out meanwhile
+                             watcherId = id; },
+                           function(){ starting = false; origStart && origStart(empId, empName); });
+    }catch(e){ starting = false; origStart && origStart(empId, empName); }
+  };
+
+  window.stopLocationPinging = function(){
+    who = null; last = null;
+    if(watcherId){ try{ BG.removeWatcher({id: watcherId}); }catch(e){} watcherId = null; }
+    origStop && origStop();   // also clears the website timer if it was the fallback
+  };
+})();
+</script>
+
 </body>
 </html>
