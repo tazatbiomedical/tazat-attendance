@@ -3341,7 +3341,11 @@ updateNav();
     const isToday = data.date === todayKey();
     const working = isToday && hours[p.empId] === 'Working';
     if(!working) return {color:'#8a8f98', label: isToday ? 'Punched out' : 'Last point of the day'};
-    const mins = (Date.now() - new Date(last[2]).getTime())/60000;
+    // Phone notes such as "Location turned OFF on phone" / "No GPS signal" (app v2.0); "±12 m" is just accuracy
+    const note = (p.lastNote && !/^±/.test(p.lastNote)) ? p.lastNote.split(' · ')[0] : '';
+    const seen = p.lastSeen && p.lastSeen > last[2] ? p.lastSeen : last[2];
+    const mins = (Date.now() - new Date(seen).getTime())/60000;
+    if(note && mins <= STALE_MIN) return {color:'#dc2626', label:'On duty · ' + note};
     return mins > STALE_MIN ? {color:'#f59e0b', label:'On duty · no update for '+Math.round(mins)+' min'}
                             : {color:'#1f9d55', label:'On duty'};
   }
@@ -3370,7 +3374,7 @@ updateNav();
       const icon = L.divIcon({className:'mp-pin', html: face + `<div class="tag">${esc(p.empName.split(' ')[0])}</div>`, iconSize:[38,38], iconAnchor:[19,19]});
       const g = `https://www.google.com/maps/search/?api=1&query=${last[0]},${last[1]}`;
       L.marker([last[0], last[1]], {icon, zIndexOffset: st.color === '#1f9d55' ? 1000 : 0}).addTo(layer)
-        .bindPopup(`<div class="mp-pop"><b>${esc(p.empName)}</b><br>${esc(st.label)}<br>Last seen ${timeOf(last[2])} (${ago(last[2])})<br>${p.points.length} points today<br><a href="${g}" target="_blank" rel="noopener">Open in Google Maps ↗</a></div>`);
+        .bindPopup(`<div class="mp-pop"><b>${esc(p.empName)}</b><br>${esc(st.label)}<br>Last seen ${timeOf(last[2])} (${ago(last[2])})<br>${p.points.length} points today${p.battery ? ' · battery ' + esc(p.battery) : ''}<br><a href="${g}" target="_blank" rel="noopener">Open in Google Maps ↗</a></div>`);
       pts.forEach(x => bounds.push(x));
     });
     if(bounds.length && !fitted){ map.invalidateSize(); map.fitBounds(bounds, {padding:[40,40], maxZoom:16, animate:false}); fitted = true; }
@@ -3383,7 +3387,7 @@ updateNav();
     $('mpList').innerHTML = all.sort((a,b) => a.empName.localeCompare(b.empName)).map(p => {
       const st = stateOf(p), last = p.points[p.points.length-1];
       return `<div class="mp-row" data-id="${esc(p.empId)}"><span class="mp-dot" style="background:${st.color}"></span>
-        <div><div class="nm">${esc(p.empName)}</div><div class="sub">${esc(st.label)} · ${p.points.length} points</div></div>
+        <div><div class="nm">${esc(p.empName)}</div><div class="sub">${esc(st.label)} · ${p.points.length} points${p.battery ? ' · 🔋 ' + esc(p.battery) : ''}</div></div>
         <span class="when">${data.date === todayKey() ? ago(last[2]) : timeOf(last[2])}</span></div>`;
     }).join('');
     $('mpList').querySelectorAll('.mp-row').forEach(r => r.onclick = () => {
@@ -3441,6 +3445,87 @@ updateNav();
 })();
 </script>
 
+<style>
+  .trk-sheet{position:fixed;inset:0;z-index:2000;background:rgba(17,24,39,.55);display:flex;align-items:flex-end;justify-content:center;}
+  .trk-card{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));
+    max-height:88vh;overflow:auto;box-shadow:0 -8px 30px rgba(0,0,0,.2);}
+  .trk-card h3{margin:0 0 4px;font-size:18px;color:#7a1626;}
+  .trk-card p{margin:0 0 14px;font-size:13.5px;color:#5b6170;line-height:1.45;}
+  .trk-item{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #f0d5da;background:#fdf6f7;border-radius:12px;margin-bottom:10px;}
+  .trk-item .t{flex:1;font-size:13.5px;line-height:1.35;color:#1f2430;} .trk-item .t b{display:block;font-size:14px;}
+  .trk-item button{flex-shrink:0;width:auto;margin:0;padding:10px 14px;border:0;border-radius:10px;background:#7a1626;color:#fff;font-weight:700;font-size:13px;}
+  .trk-later{display:block;width:100%;margin-top:6px;padding:12px;border:0;background:none;color:#6b7280;font-weight:700;font-size:13px;}
+</style>
+<script>
+/* ===== Android app v2.0 tracking (TazatTracker native plugin) =====
+   Punch IN  -> the phone's own tracking engine starts. It keeps sending location even if the app is
+                closed or swiped away, restarts after a phone restart, and queues points when offline.
+   Punch OUT -> it stops (it also stops by itself if the server says the employee is punched out).
+   At Punch IN and whenever the app is opened while on duty, the phone's settings are checked and
+   anything that would interrupt tracking is shown to the employee with a one-tap fix. */
+window.tazatTrackerInstall = function(T){
+  var who = null, autostartShown = false;
+  try{ autostartShown = localStorage.getItem('tazat_autostart_done') === '1'; }catch(e){}
+
+  var FIXES = [
+    {key:'location',      title:'Allow location',            text:'TAZAT needs your location while you are on duty.'},
+    {key:'background',    title:'Location: "Allow all the time"', text:'Open Permissions → Location → choose "Allow all the time". This keeps tracking on when the app is closed.'},
+    {key:'gps',           title:'Turn on Location',          text:'Your phone\'s Location switch is off.'},
+    {key:'notifications', title:'Allow notifications',       text:'The "on duty" notice must be allowed, or Android may stop tracking.'},
+    {key:'battery',       title:'Battery: no restrictions',  text:'Tap and choose "Allow" so the phone does not stop TAZAT to save battery.'}
+  ];
+
+  function sheet(h){
+    var old = document.getElementById('trkSheet'); if(old) old.remove();
+    var todo = FIXES.filter(function(f){ return h[f.key] === false; });
+    if(h.xiaomi && !autostartShown) todo.push({key:'autostart', title:'Turn on Autostart', text:'Redmi/Xiaomi: switch ON "Autostart" for TAZAT so tracking restarts after a phone restart.'});
+    if(!todo.length) return;
+    var d = document.createElement('div');
+    d.id = 'trkSheet'; d.className = 'trk-sheet';
+    d.innerHTML = '<div class="trk-card"><h3>Keep work-location sharing on</h3>' +
+      '<p>You are punched in. Please fix these so your location keeps reaching the office until you punch out.</p>' +
+      todo.map(function(f){ return '<div class="trk-item"><div class="t"><b>'+f.title+'</b>'+f.text+'</div><button type="button" data-fix="'+f.key+'">Fix</button></div>'; }).join('') +
+      '<button type="button" class="trk-later">Later</button></div>';
+    d.querySelectorAll('[data-fix]').forEach(function(b){
+      b.onclick = function(){
+        var k = b.getAttribute('data-fix');
+        if(k === 'autostart'){ autostartShown = true; try{ localStorage.setItem('tazat_autostart_done','1'); }catch(e){} }
+        T.fix({what:k});
+      };
+    });
+    d.querySelector('.trk-later').onclick = function(){ d.remove(); };
+    document.body.appendChild(d);
+  }
+
+  function recheck(){
+    if(!who) return;
+    Promise.resolve(T.check()).then(function(h){ if(h) sheet(h); }).catch(function(){});
+  }
+
+  startLocationPinging = function(empId, empName){
+    var same = who && who.empId === empId;
+    who = {empId: empId, empName: empName};
+    Promise.resolve(T.start({empId: empId, empName: empName, apiUrl: API_URL}))
+      .then(function(h){ if(h && !same) sheet(h); })
+      .catch(function(err){ console.warn('Tracking could not start', err); });
+  };
+  // The page also calls this when it simply could not read the punch status (e.g. no internet).
+  // So only stop once the server confirms this employee is not punched in. (The phone also asks
+  // the server on every upload and stops itself after a punch-out, so nothing runs after duty.)
+  stopLocationPinging = function(){
+    who = null;
+    var s = document.getElementById('trkSheet'); if(s) s.remove();
+    Promise.resolve(T.check()).then(function(h){
+      if(!h || !h.active || !h.empId) return;
+      return apiCall({action:'getStatus', empId: h.empId}).then(function(st){
+        if(st && st.lastType !== 'IN') T.stop();
+      });
+    }).catch(function(){});
+  };
+  // Back from a settings screen / app reopened while on duty: check again.
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) setTimeout(recheck, 600); });
+};
+</script>
 <script>
 /* ===== TAZAT Android app add-on =====
    Runs ONLY inside the TAZAT Android app (Capacitor). In a normal browser it does nothing,
@@ -3451,6 +3536,8 @@ updateNav();
 (function(){
   var Cap = window.Capacitor;
   if(!Cap || typeof Cap.isNativePlatform !== 'function' || !Cap.isNativePlatform()) return;
+  // App v2.0+: tracking engine inside the phone (keeps running when the app is closed) - see tazatTracker below.
+  if(Cap.Plugins && Cap.Plugins.TazatTracker){ window.tazatTrackerInstall(Cap.Plugins.TazatTracker); return; }
   var BG = Cap.Plugins && Cap.Plugins.BackgroundGeolocation;
   if(!BG) return;
 
