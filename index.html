@@ -6127,6 +6127,294 @@ window.tazatTrackerInstall = function(T){
 </script>
 
 <style>
+  /* ===== Admin Dashboard home (approved mockup "Main"): KPI cards, attention, calls, team, calibrations, backup ===== */
+  .admin-stats{display:none !important;}
+  .admin-head{align-items:flex-end;flex-wrap:wrap;gap:12px;}
+  .admin-head h2{font-size:30px !important;font-weight:800;letter-spacing:-.5px;}
+  .admin-head .small-btn{border-radius:999px;}
+  .db-acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;}
+  .db-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;padding:10px 18px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;
+    border:1.5px solid transparent;white-space:nowrap;min-height:44px;width:auto;margin:0;text-decoration:none;}
+  .db-btn svg{width:16px;height:16px;}
+  .db-btn.pri{background:var(--maroon);color:#fff;box-shadow:0 4px 12px rgba(122,22,38,.25);}
+  .db-btn.pri:hover{background:#5c0f1c;}
+  .db-btn.out{background:#fff;color:var(--text);border-color:var(--text);}
+  .db-btn.soft{background:var(--brand-soft);color:var(--maroon);border-color:#efd9dd;min-height:32px;padding:6px 14px;font-size:12px;}
+  .db-btn.white{background:#fff;color:var(--maroon);min-height:40px;padding:6px 14px;font-size:12.5px;flex:1;}
+  .db-btn.ghost{background:transparent;color:#fff;border-color:#efd9dd;min-height:40px;padding:6px 14px;font-size:12.5px;flex:1;}
+  section[data-admin-section="home"]{background:transparent;border:0;box-shadow:none;padding:0;}
+  .db-grid{display:grid;gap:16px;margin-bottom:16px;}
+  .db-g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));}
+  .db-g3{grid-template-columns:repeat(auto-fit,minmax(280px,1fr));}
+  .db-card{background:#fff;border:1px solid var(--border);border-radius:20px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 2px 6px rgba(16,24,40,.05);padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0;}
+  .db-card.brand{background:var(--maroon);border-color:var(--maroon);color:#fff;box-shadow:0 8px 24px rgba(122,22,38,.22);}
+  .db-card.deep{background:#5c0f1c;border-color:#5c0f1c;color:#fff;}
+  .db-card.brand .db-cap,.db-card.deep .db-cap{color:#efd9dd;}
+  .db-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+  .db-head h3{margin:0;font-size:17px;font-weight:700;}
+  .db-strong{font-weight:700;}
+  .db-cap{font-size:12px;color:var(--muted);}
+  .db-num{font-size:40px;font-weight:800;line-height:1;letter-spacing:-.5px;font-variant-numeric:tabular-nums;}
+  .db-num small{font-size:17px;font-weight:700;color:#efd9dd;}
+  .db-arrow{width:32px;height:32px;border-radius:50%;border:1.5px solid var(--text);background:transparent;display:inline-flex;align-items:center;justify-content:center;color:var(--text);cursor:pointer;padding:0;margin:0;flex:0 0 auto;}
+  .db-card.brand .db-arrow{background:#fff;border-color:#fff;color:var(--maroon);}
+  .db-arrow svg{width:14px;height:14px;}
+  .db-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap;align-self:flex-start;}
+  .db-badge.green{background:var(--green-soft);color:#166534;} .db-badge.warn{background:#fff6e0;color:#8a5a00;}
+  .db-badge.red{background:var(--red-soft);color:#991b1b;} .db-badge.neutral{background:#f1f2f5;color:var(--muted);} .db-badge.brand{background:var(--brand-soft);color:var(--maroon);}
+  .db-alert{border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700;display:flex;gap:8px;align-items:center;cursor:pointer;border:0;width:100%;text-align:left;margin:0;}
+  .db-alert svg{width:16px;height:16px;flex:0 0 auto;}
+  .db-alert.red{background:var(--red-soft);color:#991b1b;} .db-alert.warn{background:#fff6e0;color:#8a5a00;} .db-alert.ok{background:var(--green-soft);color:#166534;}
+  .db-list{display:flex;flex-direction:column;}
+  .db-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--border);min-width:0;}
+  .db-row:first-child{border-top:0;padding-top:0;}
+  .db-row .m{flex:1;min-width:0;} .db-row .m div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .db-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;}
+  .db-av{width:38px;height:38px;border-radius:50%;background:var(--brand-soft);color:var(--maroon);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:0 0 auto;}
+  .db-link{font-weight:700;color:var(--maroon);background:none;border:0;padding:0;margin:0;width:auto;cursor:pointer;font-size:13.5px;text-align:left;}
+  .db-bars{display:flex;align-items:flex-end;gap:12px;height:168px;padding-top:26px;}
+  .db-bars > div{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;position:relative;}
+  .db-bars i{display:block;width:100%;max-width:44px;border-radius:999px;}
+  .db-hatch{background:repeating-linear-gradient(135deg,var(--border) 0 2px,#fff 2px 7px);border:1.5px solid var(--border);}
+  .db-legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--muted);}
+  .db-legend span{display:inline-flex;align-items:center;gap:8px;}
+  .db-sw{width:10px;height:10px;border-radius:50%;display:inline-block;}
+  .db-empty{color:var(--muted);font-size:13px;padding:6px 0;}
+  @media (max-width:600px){
+    .db-g4{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+    .db-g4 .db-card{padding:14px;gap:8px;border-radius:16px;}
+    .db-g4 .db-num{font-size:30px;} .db-g4 #dbInv{font-size:22px !important;}
+    .db-g4 .db-strong{font-size:13px;} .db-g4 .db-arrow{width:28px;height:28px;}
+    .db-g4 .db-badge{white-space:normal;}
+    .admin-head h2{font-size:26px !important;}
+    .db-acts .db-btn{min-height:38px;padding:8px 14px;font-size:13px;}
+  }
+  /* Sidebar extras (desktop) */
+  .tz-side-card{display:none;}
+  @media (min-width:1024px){
+    body.tz-wide .tz-side-card{display:flex;flex-direction:column;gap:8px;margin-top:20px;border-radius:16px;padding:16px;background:#5c0f1c;color:#fff;}
+    body.tz-wide .tz-side-card .h{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#efd9dd;}
+    body.tz-wide .tz-side-card .n{display:flex;align-items:baseline;gap:8px;} .tz-side-card .n b{font-size:32px;font-weight:800;line-height:1;}
+    body.tz-wide .tz-side-card .n span,body.tz-wide .tz-side-card .s{font-size:12px;color:#efd9dd;line-height:1.45;}
+    body.tz-wide .tz-side-card button{background:#fff;color:var(--maroon);border:0;border-radius:999px;padding:8px 14px;font-weight:700;font-size:12.5px;margin:4px 0 0;width:100%;cursor:pointer;}
+    body.tz-wide .tz-menu-label.gen{margin-top:12px;}
+  }
+</style>
+<script>
+/* ===== Dashboard add-on: Admin home page, like the approved mockup. Read-only: uses existing server actions. ===== */
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const bar = $('adminSubnav'), team = document.querySelector('[data-admin-section="team"]');
+  if(!bar || !team) return;
+  const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M7 17 17 7M8 7h9v9"/></svg>';
+  const ICON = {
+    warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>'
+  };
+  const pad = n => String(n).padStart(2, '0');
+  const dayKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const go = s => () => showAdminSection(s);
+  const has = s => !!document.querySelector(`[data-admin-section="${s}"]`);
+
+  // ---- menu: Dashboard first; "General" group label before Records/Reports/Former ----
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'subnav-btn'; btn.setAttribute('data-sec', 'home'); btn.textContent = 'Dashboard';
+  btn.onclick = go('home');
+  const firstBtn = bar.querySelector('.subnav-btn');
+  bar.insertBefore(btn, firstBtn);
+  const gen = document.createElement('div'); gen.className = 'tz-menu-label gen'; gen.textContent = 'General';
+  const genAt = bar.querySelector('[data-sec="records"]');
+  ['records', 'reports', 'former'].forEach(s => { const b = bar.querySelector(`[data-sec="${s}"]`); if(b) bar.appendChild(b); });
+  if(genAt) bar.insertBefore(gen, genAt);
+  const side = document.createElement('div'); side.className = 'tz-side-card';
+  side.innerHTML = `<div class="h">Calibrations due<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f3e7c6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 9h18M8 2v4M16 2v4"/></svg></div>
+    <div class="n"><b id="dbSideN">–</b><span>machines · next 30 days</span></div><div class="s" id="dbSideS"></div>
+    <button type="button" id="dbSidePlan">Plan visits</button>`;
+  bar.appendChild(side);
+  $('dbSidePlan').onclick = go(has('tasks') ? 'tasks' : 'facilities');
+
+  // ---- header: title, date line, action buttons ----
+  const head = document.querySelector('.admin-head');
+  if(head){
+    head.querySelector('h2').textContent = 'Dashboard';
+    head.querySelector('p').id = 'dbDate';
+    const acts = document.createElement('div'); acts.className = 'db-acts';
+    acts.innerHTML = `<button type="button" class="db-btn pri" id="dbNewCall"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New service call</button>
+      <button type="button" class="db-btn out" id="dbReport"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Download report</button>`;
+    const signOut = head.querySelector('.small-btn');
+    if(signOut){ signOut.innerHTML = 'Sign out'; acts.appendChild(signOut); }
+    head.appendChild(acts);
+    $('dbNewCall').onclick = () => { showAdminSection('calls'); setTimeout(() => { const b = $('scNewBtn'); if(b) b.click(); }, 300); };
+    $('dbReport').onclick = go('reports');
+  }
+
+  // ---- the home section ----
+  const sec = document.createElement('section');
+  sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'home');
+  sec.innerHTML = `
+    <div class="db-grid db-g4">
+      <div class="db-card brand"><div class="db-head"><span class="db-strong">Working now</span><button type="button" class="db-arrow" data-go="team" aria-label="Open team">${ARROW}</button></div>
+        <div class="db-num" id="dbWork">–</div><div class="db-cap" id="dbWorkSub">&nbsp;</div></div>
+      <div class="db-card"><div class="db-head"><span class="db-strong">Open service calls</span><button type="button" class="db-arrow" data-go="calls" aria-label="Open service calls">${ARROW}</button></div>
+        <div class="db-num" id="dbCalls">–</div><div id="dbCallsSub"></div></div>
+      <div class="db-card"><div class="db-head"><span class="db-strong">Waiting for approval</span><button type="button" class="db-arrow" data-go="work" aria-label="Open work review">${ARROW}</button></div>
+        <div class="db-num" id="dbAppr">–</div><div id="dbApprSub"></div></div>
+      <div class="db-card"><div class="db-head"><span class="db-strong">Unpaid invoices</span><button type="button" class="db-arrow" data-go="certs" aria-label="Open invoices">${ARROW}</button></div>
+        <div class="db-num" style="font-size:32px" id="dbInv">–</div><div class="db-cap" id="dbInvSub">&nbsp;</div></div>
+    </div>
+    <div class="db-grid db-g3">
+      <div class="db-card"><div class="db-head"><h3>Team hours this week</h3><span class="db-cap">Target 8 h / day</span></div>
+        <div class="db-bars" id="dbBars" role="img" aria-label="Team hours this week"></div>
+        <div class="db-legend"><span><i class="db-sw" style="background:var(--maroon)"></i>Worked</span><span><i class="db-sw" style="background:#d8aab3"></i>Today so far</span><span><i class="db-sw db-hatch"></i>Still to come</span></div></div>
+      <div class="db-card"><h3 style="margin:0;font-size:17px">Needs your attention</h3><div id="dbTop"></div><div id="dbAlerts" style="display:flex;flex-direction:column;gap:8px"></div>
+        <button type="button" class="db-btn pri" style="width:100%;margin-top:auto" data-go="map">Open live map</button></div>
+      <div class="db-card"><div class="db-head"><h3>Service calls</h3><button type="button" class="db-btn soft" id="dbNewCall2">+ New</button></div>
+        <div class="db-list" id="dbCallList"><div class="db-empty">Loading…</div></div><button type="button" class="db-link" data-go="calls" id="dbCallAll">View all →</button></div>
+    </div>
+    <div class="db-grid db-g3">
+      <div class="db-card"><div class="db-head"><h3>Team today</h3><button type="button" class="db-link" data-go="team" id="dbTeamAll">All →</button></div>
+        <div class="db-list" id="dbTeam"><div class="db-empty">Loading…</div></div></div>
+      <div class="db-card" style="align-items:center;gap:8px"><h3 style="margin:0;font-size:17px;align-self:flex-start">Calibrations this month</h3>
+        <svg role="img" id="dbGauge" width="240" height="132" viewBox="0 0 240 132" style="margin-top:16px;max-width:100%"></svg>
+        <div class="db-num" style="margin-top:-56px" id="dbPct">–</div><div class="db-cap" id="dbPctSub" style="margin-bottom:8px">&nbsp;</div>
+        <div class="db-legend" style="justify-content:center"><span><i class="db-sw" style="background:var(--maroon)"></i>Done</span><span><i class="db-sw" style="background:#eef0f4;border:1px solid #e6e8ee"></i>Still due</span></div></div>
+      <div class="db-card deep"><div class="db-head"><h3>Your records are safe</h3><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#efd9dd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></div>
+        <div class="db-num" style="font-size:32px">02:00 AM</div>
+        <div class="db-cap" style="line-height:1.6">Nightly backup to Google Drive · 30 copies kept<br><span id="dbRecCount">Nothing is ever deleted</span></div>
+        <div style="display:flex;gap:8px;margin-top:auto"><button type="button" class="db-btn white" data-go="records">Search records</button><button type="button" class="db-btn ghost" data-go="reports">Reports</button></div></div>
+    </div>`;
+  bar.parentNode.insertBefore(sec, team);
+  sec.querySelectorAll('[data-go]').forEach(b => b.onclick = go(b.dataset.go));
+  $('dbNewCall2').onclick = () => $('dbNewCall') && $('dbNewCall').click();
+
+  // ---- data ----
+  let busy = false, last = 0;
+  async function load(force){
+    const ac = $("adminContent");
+    if(!ac || ac.style.display === "none") return;            // not logged in yet
+    if(busy || (!force && Date.now() - last < 60000)) return;
+    busy = true; last = Date.now();
+    const now = new Date(), today = dayKey(now);
+    if($('dbDate')) $('dbDate').textContent = now.toLocaleDateString('en-IN', {weekday:'long', day:'numeric', month:'long'}) + ' · every record saved and backed up every night.';
+    const mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    const week = Array.from({length: 6}, (_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return d; });
+    const safe = p => p.then(r => r, () => null);
+    const [calls, docs, wr, fac, devs, ...days] = await Promise.all([
+      safe(apiCall({action:'getCalls'})), safe(apiCall({action:'getDocsAdmin'})), safe(apiCall({action:'getWorkReview'})),
+      safe(apiCall({action:'getFacilities'})), safe(apiCall({action:'getDevices'})),
+      ...week.map(d => dayKey(d) <= today ? safe(apiCall({action:'getHoursDay', date: dayKey(d)})) : Promise.resolve(null))
+    ]);
+    busy = false;
+    const todayIdx = week.findIndex(d => dayKey(d) === today);
+    const td = todayIdx >= 0 ? days[todayIdx] : null;
+
+    // Working now
+    const staff = (typeof roster !== 'undefined' ? roster.length : 0);
+    const s = td && td.summary;
+    const working = s ? s.working : document.querySelectorAll('#crewByDept .admin-live-timer').length;
+    $('dbWork').innerHTML = `${working}<small> / ${staff}</small>`;
+    $('dbWorkSub').textContent = s ? `${s.done + s.extra + s.short} finished · ${s.onLeave} on leave · ${s.absent} absent` : 'of the team';
+
+    // Calls
+    const open = calls && calls.calls ? calls.calls.filter(c => !['Done', 'Cancelled'].includes(c.status) && c.result !== 'Fixed') : [];
+    const late = c => (!c.reachedAt && c.reachBy && new Date(c.reachBy) < now) || (c.fixBy && new Date(c.fixBy) < now);
+    const crit = open.filter(c => c.priority === 'Critical'), over = open.filter(late);
+    $('dbCalls').textContent = calls ? open.length : '–';
+    $('dbCallsSub').innerHTML = !calls ? '' : (crit.length || over.length) ? `<span class="db-badge red">${crit.length} critical · ${over.length} past target</span>` : '<span class="db-badge green">All on time</span>';
+    const pr = {Critical: 0, High: 1, Normal: 2, Low: 3}, col = {Critical: 'var(--danger,#c0392b)', High: '#f5b400', Normal: '#9ca3af', Low: '#9ca3af'}, bcl = {Critical: 'red', High: 'warn', Normal: 'neutral', Low: 'neutral'};
+    const sorted = open.slice().sort((a, b) => (pr[a.priority] ?? 9) - (pr[b.priority] ?? 9));
+    $('dbCallList').innerHTML = sorted.length ? sorted.slice(0, 4).map(c => `<div class="db-row"><i class="db-dot" style="background:${col[c.priority] || '#9ca3af'}"></i><div class="m"><div class="db-strong">${esc(c.problem || c.equipment)}</div><div class="db-cap">${esc(c.facility)} · ${esc(c.assignedName || 'not assigned')}</div></div><span class="db-badge ${bcl[c.priority] || 'neutral'}">${esc(c.priority)}</span></div>`).join('') : '<div class="db-empty">No open service calls.</div>';
+    $('dbCallAll').textContent = `View all ${open.length || ''} →`.replace('  ', ' ');
+
+    // Approvals: work + leave + phones
+    const wA = wr && wr.approvals ? wr.approvals.length : 0;
+    const lA = (typeof lvAllRequests !== 'undefined') ? lvAllRequests.filter(r => r.status === 'Pending').length : 0;
+    const dA = devs && devs.devices ? devs.devices.filter(d => d.status === 'Pending').length : 0;
+    $('dbAppr').textContent = wA + lA + dA;
+    $('dbApprSub').innerHTML = (wA + lA + dA) ? `<span class="db-badge warn">${wA} work · ${lA} leave${dA ? ' · ' + dA + ' phone' : ''}</span>` : '<span class="db-badge green">Nothing waiting</span>';
+
+    // Invoices
+    const unpaid = docs && docs.invoices ? docs.invoices.filter(v => v.status !== 'Paid') : [];
+    const old = unpaid.filter(v => (now - new Date(v.createdAt)) > 30 * 864e5).length;
+    $('dbInv').textContent = docs ? inr(unpaid.reduce((t, v) => t + (+v.total || 0), 0)) : '–';
+    $('dbInvSub').textContent = docs ? `${unpaid.length} invoice${unpaid.length === 1 ? '' : 's'}${old ? ' · ' + old + ' older than 30 days' : ''}` : ' ';
+
+    // Hours bars
+    const mins = days.map(d => d && d.rows ? d.rows.reduce((t, r) => t + (+r.worked || 0), 0) : 0);
+    const target = Math.max(1, staff) * 480, top = Math.max(target, ...mins);
+    $('dbBars').innerHTML = week.map((d, i) => {
+      const k = dayKey(d), h = Math.round(mins[i] / 60), lbl = 'MTWTFS'[i];
+      if(k > today) return `<div><i class="db-hatch" style="height:${Math.round(80 * target / top)}%"></i><span class="db-cap">${lbl}</span></div>`;
+      const isT = k === today, pct = Math.max(4, Math.round(92 * mins[i] / top));
+      return `<div>${isT || i === todayIdx - 1 ? `<span class="db-badge brand" style="position:absolute;top:-26px;padding:2px 8px">${h} h</span>` : ''}<i style="height:${pct}%;background:${isT ? '#d8aab3' : 'var(--maroon)'}"></i><span class="db-cap ${isT ? 'db-strong' : ''}" ${isT ? 'style="color:var(--text)"' : ''}>${lbl}</span></div>`;
+    }).join('');
+    $('dbBars').setAttribute('aria-label', 'Team hours this week: ' + week.map((d, i) => 'MTWTFS'[i] + ' ' + Math.round(mins[i] / 60) + ' h').join(', '));
+
+    // Calibrations (register): due in 30 days, done this month
+    const eq = fac && fac.facilities ? [].concat(...fac.facilities.map(f => (f.equipment || []).map(q => Object.assign({facId: f.facId}, q)))) : [];
+    const in30 = dayKey(new Date(now.getTime() + 30 * 864e5)), month = today.slice(0, 7);
+    const due30 = eq.filter(q => q.nextCal && q.nextCal <= in30);
+    const doneM = eq.filter(q => (q.lastCal || '').slice(0, 7) === month).length;
+    const dueM = eq.filter(q => (q.nextCal || '').slice(0, 7) === month || ((q.nextCal || '') && q.nextCal < today)).length;
+    const total = doneM + dueM, pct = total ? Math.round(100 * doneM / total) : 0;
+    const L = 302, arc = 'M 24 120 A 96 96 0 0 1 216 120';
+    $('dbGauge').innerHTML = `<path d="${arc}" fill="none" stroke="#eef0f4" stroke-width="28" stroke-linecap="round"/>` + (doneM ? `<path d="${arc}" fill="none" stroke="#7a1626" stroke-width="28" stroke-linecap="round" stroke-dasharray="${Math.round(L * pct / 100)} ${L}"/>` : '');
+    $('dbGauge').setAttribute('aria-label', `${pct} percent done: ${doneM} done, ${dueM} still due`);
+    $('dbPct').textContent = total ? pct + '%' : '–';
+    $('dbPctSub').textContent = total ? `done · ${doneM} of ${total} machines` : 'No machines due this month';
+    const facN = new Set(due30.map(q => q.facId)).size;
+    const week7 = dayKey(new Date(now.getTime() + 7 * 864e5)), first = due30.slice().sort((a, b) => a.nextCal < b.nextCal ? -1 : 1)[0];
+    const facName = id => ((fac && fac.facilities || []).find(f => f.facId === id) || {}).name || '';
+    $('dbSideN').textContent = due30.length;
+    $('dbSideS').innerHTML = due30.length ? `${facN} facilit${facN === 1 ? 'y' : 'ies'} · ${due30.filter(q => q.nextCal <= week7).length} due this week<br>${esc(facName(first.facId))} first, ${esc(new Date(first.nextCal).toLocaleDateString('en-IN', {day:'numeric', month:'short'}))}` : 'Nothing due in the next 30 days';
+    $('dbRecCount').textContent = `${eq.length} machines · ${(fac && fac.facilities || []).length} facilities · nothing is ever deleted`;
+
+    // Needs attention
+    const c0 = crit[0] || over[0];
+    $('dbTop').innerHTML = c0 ? `<div style="font-size:17px;font-weight:800;color:var(--maroon)">${esc(c0.priority)} call · ${esc(c0.facility)}</div><div class="db-cap">${esc(c0.problem || c0.equipment)} · ${esc(c0.assignedName || 'not assigned')} · ${esc(c0.status)}</div>` : '';
+    const alerts = [];
+    if(over.length) alerts.push(['red', ICON.warn, `${over.length} service call${over.length > 1 ? 's' : ''} past target time`, 'calls']);
+    const absent = td && td.rows ? td.rows.filter(r => r.status === 'Absent') : [];
+    if(absent.length) alerts.push(['red', ICON.warn, `${absent.length} not punched in: ${absent.slice(0, 3).map(r => r.empName.split(' ')[0]).join(', ')}${absent.length > 3 ? '…' : ''}`, 'hours']);
+    if(due30.length) alerts.push(['warn', ICON.clock, `${due30.length} calibration${due30.length > 1 ? 's' : ''} due in 30 days`, 'facilities']);
+    if(wA) alerts.push(['warn', ICON.clock, `${wA} work entr${wA > 1 ? 'ies' : 'y'} waiting for approval`, 'work']);
+    if(lA) alerts.push(['warn', ICON.clock, `${lA} leave request${lA > 1 ? 's' : ''} waiting`, 'leave']);
+    if(dA) alerts.push(['warn', ICON.clock, `${dA} phone${dA > 1 ? 's' : ''} waiting for approval`, 'phones']);
+    if(!alerts.length && !c0) alerts.push(['ok', ICON.ok, 'All clear. Nothing needs you right now.', 'team']);
+    $('dbAlerts').innerHTML = alerts.slice(0, 4).map(a => `<button type="button" class="db-alert ${a[0]}" data-go="${a[3]}">${a[1]}${esc(a[2])}</button>`).join('');
+    $('dbAlerts').querySelectorAll('[data-go]').forEach(b => b.onclick = go(b.dataset.go));
+
+    // Team today
+    const rows = td && td.rows ? td.rows : [];
+    const st = {Working: ['green', 'Working'], Done: ['neutral', 'Finished'], Extra: ['green', 'Extra hours'], Short: ['warn', 'Left early'], Absent: ['red', 'Not in'], 'On leave': ['neutral', 'On leave']};
+    const order = {Working: 0, Short: 1, Absent: 2, Extra: 3, Done: 4, 'On leave': 5};
+    const list = rows.slice().sort((a, b) => (order[a.status] ?? 6) - (order[b.status] ?? 6));
+    const dept = {'C1-Calibration': 'C1', 'R2-Rental': 'R2', 'Sales-ClientRelations': 'Sales', 'Accounts': 'Accounts', 'Management': 'Management'};
+    $('dbTeam').innerHTML = list.length ? list.slice(0, 5).map(r => { const b = st[r.status] || ['neutral', r.status || '—'];
+      return `<div class="db-row"><span class="db-av">${esc(initials(r.empName))}</span><div class="m"><div class="db-strong">${esc(r.empName)}</div><div class="db-cap">${esc(dept[r.department] || r.department || '')}${r.firstIn ? ' · in ' + esc(r.firstIn) : ''}</div></div><span class="db-badge ${b[0]}">${esc(b[1])}</span></div>`; }).join('')
+      : '<div class="db-empty">No attendance yet today.</div>';
+    $('dbTeamAll').textContent = `All ${rows.length || staff} →`;
+  }
+
+  const orig = showAdminSection;
+  showAdminSection = function(s){ const r = orig.apply(this, arguments); if(s === 'home') load(); return r; };
+  // Home is the first page after login. The page itself saves "team" before the add-on sections exist,
+  // so the real last section is kept under its own key.
+  const KEY = "tazat_admin_section_v2";
+  currentAdminSection = function(){ let s = "home"; try{ s = sessionStorage.getItem(KEY) || "home"; }catch(e){} return document.querySelector(`[data-admin-section="${s}"]`) ? s : "home"; };
+  const show2 = showAdminSection;
+  showAdminSection = function(s){ try{ sessionStorage.setItem(KEY, s); }catch(e){} return show2.apply(this, arguments); };
+  showAdminSection(currentAdminSection());
+  setInterval(() => { const c = $('adminContent'); if(c && c.style.display !== 'none' && !sec.classList.contains('admin-section-hidden')) load(); }, 65000);
+  window.tzDashboardRefresh = () => load(true);
+})();
+</script>
+
+<style>
   /* ===== TAZAT new design (Dec 2026): approved mockup look on the live app.
      Only colours from the TAZAT Biomedical design system. Layout-only: no IDs or behaviour change. ===== */
   :root{--radius:20px;--shadow:0 1px 2px rgba(16,24,40,.04),0 2px 6px rgba(16,24,40,.05);--brand-line:#efd9dd;--brand-dash:#d8aab3;--track:#eef0f4;}
@@ -6178,6 +6466,7 @@ window.tazatTrackerInstall = function(T){
   const content = document.getElementById('adminContent');
   if(!bar || !panel || !content) return;
   const P = {
+    home: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
     team: 'M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M17 11a3 3 0 1 0 0-6',
     map: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
     photos: 'M5 5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM21 17l-5-5-9 8',
