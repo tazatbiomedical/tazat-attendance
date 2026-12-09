@@ -479,6 +479,19 @@
   #shMonthWrap{overflow-x:auto;padding:6px 0 0;text-align:left;margin:0 -4px;}
   #shMonthWrap table{min-width:560px;}
   #shMonthWrap td.num, #shMonthWrap th.num{text-align:center;}
+  /* Admin > Hours: monthly table slides sideways inside the card */
+  .wh-slide{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;margin-top:8px;}
+  .wh-arrow{order:1;width:34px;height:34px;border-radius:50%;border:1px solid var(--border);background:#fff;color:var(--maroon);
+    font-size:20px;line-height:1;padding:0;margin:0;box-shadow:0 1px 4px rgba(0,0,0,.08);cursor:pointer;}
+  .wh-arrow:disabled{opacity:.3;cursor:default;}
+  .wh-scroll{order:2;flex:0 0 100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;scroll-behavior:smooth;
+    border:1px solid var(--border);border-radius:12px;}
+  .wh-month{min-width:720px;margin:0;}
+  .wh-month td.num, .wh-month th.num{text-align:center;}
+  .wh-month th:first-child, .wh-month td:first-child{position:sticky;left:0;z-index:1;background:#fff;min-width:118px;box-shadow:1px 0 0 var(--border);}
+  .wh-month th:first-child{background:#f7f8fa;}
+  .wh-swipe{font-size:11px;color:var(--faint);text-align:center;margin-top:6px;}
+  .wh-extra{margin-top:6px;font-size:12px;color:#7a4b00;background:#fff8e6;border:1px solid #f3d38a;border-radius:8px;padding:6px 8px;line-height:1.4;}
 </style>
 </head>
 <body>
@@ -2955,6 +2968,7 @@ function whRenderDay(){
           ${x.dueBefore ? `<span class="sh-chip late">${whEsc(whDur(x.dueBefore))} due from earlier</span>` : ''}
           ${!x.dueBefore && x.extraBefore ? `<span class="sh-chip">+${whEsc(whDur(x.extraBefore))} extra this month</span>` : ''}
         </div>
+        ${(x.extraWork || []).map(w => `<div class="wh-extra">⏱ <b>Extra ${whEsc(whDur(w.minutes))}</b> (${whEsc(w.from)} – ${whEsc(w.to)}): ${whEsc(w.note)}</div>`).join('')}
       </div>
       ${(x.firstIn || x.lastOut) ? `<div class="sh-times">In <b>${whEsc(wh12(x.firstIn) || '—')}</b><br>Out <b>${whEsc(x.live ? '—' : (wh12(x.lastOut) || '—'))}</b></div>` : ''}
     </div>`;
@@ -2974,7 +2988,7 @@ async function whLoadMonth(){
   const through = r.throughDate ? new Date(r.throughDate + 'T00:00:00').toLocaleDateString('en-IN', {day:'numeric', month:'short'}) : '';
   const rows = r.rows.slice().sort((a, b) => b.stats.short - a.stats.short || b.stats.absent - a.stats.absent || a.empName.localeCompare(b.empName));
   wrap.innerHTML = `<div class="hint" style="margin:0 0 4px;">Finished days up to ${whEsc(through)} (today is added tomorrow).</div>
-    <table><tr><th>Employee</th><th class="num">Days worked</th><th class="num">Absent</th><th class="num">Leave</th><th class="num">Hours worked</th><th class="num">Hours needed</th><th class="num">Overtime</th><th class="num">Short (deduct)</th><th class="num">Punch-out missing</th></tr>
+    <div class="wh-slide"><button type="button" class="wh-arrow prev" aria-label="Scroll left">‹</button><div class="wh-scroll" id="whMonthScroll"><table class="wh-month"><tr><th>Employee</th><th class="num">Days worked</th><th class="num">Absent</th><th class="num">Leave</th><th class="num">Hours worked</th><th class="num">Hours needed</th><th class="num">Overtime</th><th class="num">Short (deduct)</th><th class="num">Punch-out missing</th></tr>
     ${rows.map(x => { const s = x.stats; return `<tr>
       <td><b>${whEsc(x.empName)}</b><br><span style="color:var(--faint);">${whEsc(x.empId)}</span></td>
       <td class="num">${s.present}${s.offDaysWorked ? `<br><span style="color:var(--faint);">${s.offDaysWorked} on Sun</span>` : ''}</td>
@@ -2985,7 +2999,31 @@ async function whLoadMonth(){
       <td class="num">${s.overtime ? `<span class="sh-chip ok">${whEsc(whDur(s.overtime))}</span>` : '—'}</td>
       <td class="num">${s.short ? `<span class="sh-chip late">${whEsc(whDur(s.short))}</span>` : '—'}</td>
       <td class="num">${s.missingOut ? `<span class="sh-chip bad">${s.missingOut}</span>` : '0'}</td></tr>`; }).join('')}
-    </table>`;
+    </table></div><button type="button" class="wh-arrow next" aria-label="Scroll right">›</button></div>
+    <div class="wh-swipe" id="whSwipeHint">Swipe ← → or use the arrows to see all columns</div>`;
+  whSlider();
+}
+
+// Monthly table: slides sideways inside the card (name column stays fixed), with ‹ › buttons.
+function whSlider(){
+  const sc = document.getElementById('whMonthScroll');
+  if(!sc) return;
+  const wrap = sc.parentNode, prev = wrap.querySelector('.prev'), next = wrap.querySelector('.next');
+  const step = () => Math.max(120, sc.clientWidth * 0.6);
+  const update = () => {
+    const max = sc.scrollWidth - sc.clientWidth;
+    prev.disabled = sc.scrollLeft <= 2;
+    next.disabled = sc.scrollLeft >= max - 2;
+    const fits = max <= 2;
+    prev.style.display = next.style.display = fits ? 'none' : '';
+    document.getElementById('whSwipeHint').style.display = fits ? 'none' : '';
+  };
+  prev.onclick = () => sc.scrollBy({left: -step(), behavior: 'smooth'});
+  next.onclick = () => sc.scrollBy({left: step(), behavior: 'smooth'});
+  sc.addEventListener('scroll', update, {passive: true});
+  // Re-measure when the card becomes visible or changes size (it may be built while the Hours section is hidden)
+  if(window.ResizeObserver) new ResizeObserver(update).observe(sc); else window.addEventListener('resize', update);
+  update();
 }
 
 function whExportMonth(){
@@ -3794,6 +3832,652 @@ window.tazatTrackerInstall = function(T){
 })();
 </script>
 
+<style>
+  .xt-box{border:1px solid #f3d38a;background:#fff8e6;border-radius:12px;padding:12px 12px 4px;margin:0 0 12px;}
+  .xt-box .xt-head{font-size:13.5px;color:#7a4b00;line-height:1.45;margin-bottom:6px;}
+  .xt-box .xt-head b{color:#5c3700;}
+  .xt-box label{margin-top:4px;}
+</style>
+<script>
+/* ===== Punch-out add-on =====
+   1) Extra time: if today's work is longer than the day's required hours (8 h; 0 on the weekly off),
+      the punch-out form asks "What did you do in this extra time?" and shows the exact duration and
+      time window. The answer is required and saved to the ExtraWork tab (Hours.gs: logExtraWork),
+      and shows in Admin > Hours for that day. Asked even if the employee still has hours due from
+      earlier days.
+   2) Admin force punch-out: the employee's screen notices within a minute (or as soon as the app is
+      opened again), shows the normal "Thank you" message and returns to the punched-out state. */
+(function(){
+  const out = document.getElementById('outDetails');
+  if(!out) return;
+  const fmtDur = m => { m = Math.max(0, Math.round(m)); const h = Math.floor(m / 60), mm = m % 60; return ((h ? h + ' h ' : '') + (mm || !h ? mm + ' min' : '')).trim(); };
+  const fmtTime = d => d.toLocaleTimeString('en-IN', {hour:'numeric', minute:'2-digit'});
+  let xt = null;          // {minutes, at, empId, empName}
+
+  const box = document.createElement('div');
+  box.className = 'xt-box'; box.id = 'xtBox'; box.style.display = 'none';
+  box.innerHTML = '<div class="xt-head" id="xtHead"></div><label for="xtNote">What did you do in this extra time? *</label>' +
+                  '<textarea id="xtNote" placeholder="e.g. Finished ventilator calibration at Apollo, travelled back to office"></textarea>';
+  out.insertBefore(box, out.firstChild);
+
+  async function checkExtra(){
+    xt = null; box.style.display = 'none'; document.getElementById('xtNote').value = '';
+    if(typeof pendingPunch === 'undefined' || !pendingPunch) return;
+    const emp = {empId: pendingPunch.empId, empName: pendingPunch.empName};
+    const r = await apiCall({action:'getMyHours', empId: emp.empId});
+    if(!r || r.error || !out.classList.contains('show')) return;
+    const now = Date.now();
+    const live = r.openSince ? Math.max(0, (now - new Date(r.openSince).getTime()) / 60000) : 0;
+    const total = (r.workedDone || 0) + live;
+    const base = Number(r.requiredToday);
+    const required = isNaN(base) ? (r.hoursPerDay || 8) * 60 : base;
+    const extra = Math.round(total - required);
+    if(extra < 1) return;
+    xt = {minutes: extra, at: now, empId: emp.empId, empName: emp.empName};
+    const from = new Date(now - extra * 60000), to = new Date(now);
+    document.getElementById('xtHead').innerHTML = required > 0
+      ? `⏱ <b>You worked ${fmtDur(extra)} extra today</b> — after your ${fmtDur(required)} of work (${fmtTime(from)} – ${fmtTime(to)}).`
+      : `⏱ <b>You worked ${fmtDur(extra)} on your day off</b> (${fmtTime(from)} – ${fmtTime(to)}).`;
+    box.style.display = '';
+  }
+  // The punch-out form opens -> check for extra time
+  new MutationObserver(() => { if(out.classList.contains('show')) checkExtra(); else box.style.display = 'none'; })
+    .observe(out, {attributes: true, attributeFilter: ['class']});
+
+  const prevConfirm = confirmPunchOut;
+  confirmPunchOut = async function(){
+    const noteEl = document.getElementById('xtNote');
+    const pending = xt && box.style.display !== 'none' ? Object.assign({}, xt) : null;
+    if(pending){
+      pending.minutes = Math.round(pending.minutes + (Date.now() - pending.at) / 60000);
+      pending.note = noteEl.value.trim();
+      if(!pending.note){ alert(`Please write what you did in the extra ${fmtDur(pending.minutes)} before punching out.`); noteEl.focus(); return; }
+    }
+    if(!document.getElementById('workNote').value.trim()) return prevConfirm.apply(this, arguments); // original shows its own message
+    await prevConfirm.apply(this, arguments);
+    const ok = /^✓ Punched OUT/.test(document.getElementById('lastPunch').textContent || '');
+    if(pending && ok){
+      apiCall({action:'logExtraWork', empId: pending.empId, empName: pending.empName, minutes: pending.minutes, note: pending.note});
+    }
+    xt = null; box.style.display = 'none'; noteEl.value = '';
+  };
+
+  // ---------- 2) Notice an admin force punch-out ----------
+  let onDuty = null;   // {empId, empName} while this screen shows a punched-in employee
+  let checking = false;
+  const prevStart = startLocationPinging, prevStop = stopLocationPinging;
+  startLocationPinging = function(empId, empName){ onDuty = {empId, empName}; return prevStart.apply(this, arguments); };
+  stopLocationPinging = function(){ onDuty = null; return prevStop.apply(this, arguments); };
+
+  async function checkStillIn(){
+    if(!onDuty || checking || document.hidden) return;
+    if(out.classList.contains('show')) return;          // employee is punching out themselves right now
+    checking = true;
+    const me = onDuty;
+    try{
+      const st = await apiCall({action:'getStatus', empId: me.empId});
+      if(!st || st.lastType !== 'OUT' || !onDuty || onDuty.empId !== me.empId) return;
+      // Punched out elsewhere (admin force punch-out): same result as a normal punch-out
+      const firstName = String(me.empName || '').split(' ')[0];
+      showModal('🙏', `Thank you, ${firstName}!`, 'Thanks for your hard work today. See you next time.', 5000);
+      document.getElementById('lastPunch').textContent = `✓ Punched OUT for ${me.empName} by admin at ${new Date().toLocaleString('en-IN')}`;
+      try{ localStorage.removeItem('tazat_last_emp'); }catch(e){}
+      updateScanButtonColor('IN');
+      document.getElementById('btnLogVisit').style.display = 'none';
+      document.getElementById('visitForm').classList.remove('show');
+      out.classList.remove('show');
+      if(typeof stopWorkTimer === 'function') stopWorkTimer();
+      stopLocationPinging();
+      if(typeof pendingPunch !== 'undefined' && pendingPunch){
+        await onEmployeeChange();
+        await refreshEmployeeUI(me.empId, me.empName);
+      }
+      document.getElementById('activityCard').classList.remove('show');
+      document.getElementById('todaysVisitsWrap').style.display = 'none';
+      if(typeof navGoHome === 'function') setTimeout(() => navGoHome(me.empId), 5000);
+    } finally { checking = false; }
+  }
+  setInterval(checkStillIn, 60000);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) setTimeout(checkStillIn, 800); });
+})();
+</script>
+
+<style>
+  .fm-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 12px;}
+  .fm-bar input{flex:1 1 160px;min-width:0;margin:0;}
+  .fm-bar .small-btn{margin:0;white-space:nowrap;}
+  .fm-list{display:flex;flex-direction:column;gap:8px;}
+  .fm-card{display:flex;gap:12px;align-items:center;border:1px solid #eceef3;border-radius:12px;padding:10px 12px;background:#fff;cursor:pointer;width:100%;margin:0;text-align:left;box-shadow:none;color:inherit;}
+  .fm-card:hover{border-color:#d9b8be;}
+  .fm-av{flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#eef0f4;color:#6b7280;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;overflow:hidden;}
+  .fm-av img{width:100%;height:100%;object-fit:cover;}
+  .fm-main{flex:1;min-width:0;}
+  .fm-main b{display:block;font-size:14px;color:#1f2430;}
+  .fm-main span{display:block;font-size:11.5px;color:#6b7280;margin-top:2px;}
+  .fm-chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;}
+  .fm-chip{font-size:10.5px;font-weight:700;border-radius:20px;padding:2px 8px;background:#eef6ee;color:#1e6b3c;}
+  .fm-chip.no{background:#fff3e0;color:#8a5a00;}
+  .fm-reason{flex:0 0 auto;font-size:11px;font-weight:800;color:var(--maroon);background:var(--brand-soft);border-radius:8px;padding:4px 8px;}
+  .fm-empty{padding:26px 10px;text-align:center;color:#6b7280;font-size:13px;}
+  .fm-back{background:none;border:0;color:var(--maroon);font-weight:800;font-size:13px;padding:4px 0;margin:0 0 8px;width:auto;box-shadow:none;}
+  .fm-head{display:flex;gap:12px;align-items:center;margin-bottom:12px;}
+  .fm-head .fm-av{flex-basis:56px;width:56px;height:56px;font-size:18px;}
+  .fm-head b{font-size:17px;color:#1f2430;display:block;}
+  .fm-head span{font-size:12.5px;color:#6b7280;}
+  .fm-facts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px;}
+  .fm-fact{background:#f7f8fa;border-radius:10px;padding:8px 10px;}
+  .fm-fact small{display:block;font-size:10.5px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:.3px;}
+  .fm-fact div{font-size:13.5px;color:#1f2430;font-weight:600;margin-top:2px;word-break:break-word;}
+  .fm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0;}
+  .fm-stat{background:#fff;border:1px solid #eceef3;border-radius:12px;padding:10px 6px;text-align:center;}
+  .fm-stat b{display:block;font-size:19px;color:var(--maroon);line-height:1.1;}
+  .fm-stat span{font-size:10px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:.3px;}
+  @media (max-width:420px){.fm-stats{grid-template-columns:repeat(2,1fr);} .fm-facts{grid-template-columns:1fr;}}
+  .fm-h{font-size:12px;font-weight:800;color:#444;margin:16px 0 6px;text-transform:uppercase;letter-spacing:.3px;}
+  .fm-checks{display:flex;flex-direction:column;gap:6px;}
+  .fm-checks label{display:flex;gap:8px;align-items:center;font-size:13.5px;margin:0;font-weight:600;color:#374151;}
+  .fm-checks input{width:18px;height:18px;margin:0;flex:0 0 auto;}
+  .fm-tbl{width:100%;border-collapse:collapse;font-size:12.5px;}
+  .fm-tbl th{text-align:left;font-size:10.5px;color:#6b7280;text-transform:uppercase;letter-spacing:.3px;padding:6px 6px;border-bottom:1px solid #eceef3;}
+  .fm-tbl td{padding:7px 6px;border-bottom:1px solid #f3f4f6;vertical-align:top;}
+  .fm-tbl a{color:var(--maroon);font-weight:700;text-decoration:none;}
+  .fm-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;}
+  .fm-actions button{flex:1 1 140px;margin:0;}
+  .fm-ov{position:fixed;inset:0;z-index:1600;background:rgba(15,18,25,.5);display:flex;align-items:flex-end;justify-content:center;}
+  @media (min-width:600px){.fm-ov{align-items:center;}}
+  .fm-dlg{background:#fff;width:100%;max-width:480px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));}
+  @media (min-width:600px){.fm-dlg{border-radius:16px;}}
+  .fm-dlg h3{margin:0 0 4px;font-size:17px;color:#1f2430;}
+  .fm-dlg .fm-note{font-size:12.5px;color:#4b5563;background:#f2f7f2;border-radius:10px;padding:8px 10px;margin:8px 0 10px;line-height:1.45;}
+  .fm-dlg .fm-row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .fm-dlg .fm-btns{display:flex;gap:8px;margin-top:14px;}
+  .fm-dlg .fm-btns button{flex:1;margin:0;}
+  .fm-dlg .fm-btns .fm-cancel{background:#eef0f4;color:#374151;}
+  .fm-dlg .fm-btns [type=submit],#fmDownload{background:var(--maroon,#7a1626);color:#fff;font-weight:700;border:0;border-radius:10px;padding:11px;}
+  .fm-mistake{display:block;margin-top:12px;font-size:12px;color:#9aa0aa;text-align:center;background:none;border:0;width:100%;text-decoration:underline;box-shadow:none;padding:4px;}
+</style>
+<script>
+/* ===== Admin: Former employees =====
+   - Team list: "Delete" becomes "Mark as left". The person's login stops, but every record
+     (attendance, visits, photos, leave, HR details) is kept for audits (Former.gs).
+   - Admin > Former: everyone who has left, with their full history and a download for audits.
+   - "+ Add former employee" is for people removed before this update (their old records link back by ID).
+   - A former employee's ID is never given to someone new. */
+(function(){
+  const team = document.querySelector('[data-admin-section="team"]');
+  const bar = document.getElementById('adminSubnav');
+  if(!team || !bar) return;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const REASONS = ['Resigned', 'Terminated', 'Contract ended', 'Absconded', 'Retired', 'Other'];
+  const DEPTS = ['C1-Calibration', 'R2-Rental', 'Sales-ClientRelations', 'Accounts', 'Management'];
+  const deptLabel = d => (typeof DEPT_LABELS !== 'undefined' && DEPT_LABELS[d]) || d || '—';
+  const pad = n => String(n).padStart(2, '0');
+  const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const niceDate = ymd => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'}) : (ymd || '—'); };
+  const initials = n => (typeof getInitials === 'function') ? getInitials(n) : String(n || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  function tenure(from, to){
+    const a = /^(\d{4})-(\d{2})-(\d{2})/.exec(from || ''), b = /^(\d{4})-(\d{2})-(\d{2})/.exec(to || '');
+    if(!a || !b) return '—';
+    let m = (+b[1] - +a[1]) * 12 + (+b[2] - +a[2]) - (+b[3] < +a[3] ? 1 : 0);
+    if(m < 1) return 'Less than a month';
+    const y = Math.floor(m / 12); m %= 12;
+    return [y ? `${y} yr${y > 1 ? 's' : ''}` : '', m ? `${m} mo${m > 1 ? 's' : ''}` : ''].filter(Boolean).join(' ');
+  }
+  // "25/11/2026", "2026-11-25" or a full date -> {y, m, d}
+  function parseDay(s){
+    s = String(s || '');
+    let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+    if(m) return {y:+m[3], m:+m[2], d:+m[1]};
+    m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if(m) return {y:+m[1], m:+m[2], d:+m[3]};
+    const t = new Date(s);
+    return isNaN(t) ? null : {y:t.getFullYear(), m:t.getMonth() + 1, d:t.getDate()};
+  }
+
+  // ---------- Section ----------
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'subnav-btn'; btn.setAttribute('data-sec', 'former');
+  btn.innerHTML = 'Former<span class="subnav-count" id="snFormer"></span>';
+  btn.onclick = () => showAdminSection('former');
+  bar.appendChild(btn);
+
+  const sec = document.createElement('section');
+  sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'former');
+  sec.innerHTML = `
+    <div id="fmListView">
+      <div class="card-title">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M17 11h6"/></svg></span>
+        Former employees
+      </div>
+      <p class="card-sub">People who have left TAZAT. Their login is stopped; all their records are kept for audits.</p>
+      <div class="fm-bar">
+        <input type="search" id="fmSearch" placeholder="Search name or ID">
+        <button type="button" class="small-btn" id="fmAddBtn">+ Add former employee</button>
+      </div>
+      <div id="fmList" class="loading">Loading…</div>
+    </div>
+    <div id="fmDetailView" style="display:none"></div>`;
+  const allSecs = document.querySelectorAll('[data-admin-section]');
+  const lastSec = allSecs[allSecs.length - 1];
+  lastSec.parentNode.insertBefore(sec, lastSec.nextSibling);
+
+  let former = [], loaded = false, cache = null;   // cache = {att, visits, leaves, hr}
+
+  async function load(){
+    $('fmList').className = 'loading'; $('fmList').textContent = 'Loading…';
+    const r = await apiCall({action:'getFormerEmployees'});
+    if(!Array.isArray(r)){ $('fmList').className = ''; $('fmList').innerHTML = '<div class="fm-empty">Could not load. Check the internet and that you are logged in as admin.</div>'; return; }
+    former = r.filter(x => !x.rejoinedOn);
+    loaded = true;
+    $('snFormer').textContent = former.length ? former.length : '';
+    renderList();
+  }
+
+  function renderList(){
+    const q = $('fmSearch').value.trim().toLowerCase();
+    const rows = former.filter(f => !q || (f.empName + ' ' + f.empId).toLowerCase().includes(q))
+                       .sort((a, b) => String(b.lastDay).localeCompare(String(a.lastDay)));
+    const list = $('fmList'); list.className = 'fm-list';
+    if(!rows.length){
+      list.innerHTML = `<div class="fm-empty">${former.length ? 'No match.' : 'No former employees yet.<br>When someone leaves, open Team and tap <b>Mark as left</b>.'}</div>`;
+      return;
+    }
+    list.innerHTML = rows.map(f => `
+      <button type="button" class="fm-card" data-id="${esc(f.empId)}">
+        <span class="fm-av">${esc(initials(f.empName))}</span>
+        <span class="fm-main"><b>${esc(f.empName)} <span style="display:inline;color:#9aa0aa;font-weight:600">(${esc(f.empId)})</span></b>
+          <span>${esc(deptLabel(f.department))} · ${f.joiningDate ? esc(niceDate(f.joiningDate)) + ' → ' : 'Left '}${esc(niceDate(f.lastDay))}</span>
+          <span class="fm-chips">${chip('ID card', f.idCard)}${chip('Items', f.items)}${chip('Settlement', f.settlement)}</span></span>
+        <span class="fm-reason">${esc(f.reason)}</span>
+      </button>`).join('');
+    list.querySelectorAll('.fm-card').forEach(c => c.onclick = () => openDetail(c.getAttribute('data-id')));
+  }
+  const chip = (label, v) => `<span class="fm-chip ${v === 'Yes' ? '' : 'no'}">${v === 'Yes' ? '✓' : '…'} ${label}</span>`;
+
+  // ---------- Detail (history for audits) ----------
+  async function history(){
+    if(cache) return cache;
+    const [att, visits, leaves, hr] = await Promise.all([
+      apiCall({action:'getAttendance'}), apiCall({action:'getVisits'}),
+      apiCall({action:'getLeaveRequests'}), apiCall({action:'getHrProfiles'})]);
+    cache = {att: Array.isArray(att) ? att : [], visits: Array.isArray(visits) ? visits : [],
+             leaves: Array.isArray(leaves) ? leaves : [], hr: Array.isArray(hr) ? hr : []};
+    return cache;
+  }
+
+  async function openDetail(id){
+    const f = former.find(x => x.empId === id); if(!f) return;
+    $('fmListView').style.display = 'none';
+    const box = $('fmDetailView'); box.style.display = '';
+    box.innerHTML = '<div class="loading">Loading records…</div>';
+    const h = await history();
+    if($('fmDetailView').style.display === 'none') return;
+    const att = h.att.filter(r => r.empId === id);
+    const visits = h.visits.filter(r => r.empId === id);
+    const leaves = h.leaves.filter(r => r.empId === id);
+    const p = h.hr.find(r => r.empId === id) || {};
+    const hours = att.reduce((s, r) => s + (Number(r.hoursWorked) || 0), 0);
+    const days = new Set(att.map(r => r.date)).size;
+    const leaveDays = leaves.filter(r => r.status === 'Approved').reduce((s, r) => s + (Number(r.days) || 0), 0);
+    const months = {};
+    att.forEach(r => { const d = parseDay(r.date); if(!d) return; const k = `${d.y}-${pad(d.m)}`;
+      const m = months[k] = months[k] || {days:new Set(), hours:0}; m.days.add(r.date); m.hours += Number(r.hoursWorked) || 0; });
+    const monthRows = Object.keys(months).sort().reverse();
+    const photo = /^data:image\/jpeg;base64,/.test(p.photo || '') ? `<img src="${p.photo}" alt="">` : esc(initials(f.empName));
+    const fact = (label, v) => v ? `<div class="fm-fact"><small>${label}</small><div>${esc(v)}</div></div>` : '';
+
+    box.innerHTML = `
+      <button type="button" class="fm-back" id="fmBack">‹ All former employees</button>
+      <div class="fm-head"><span class="fm-av">${photo}</span>
+        <div><b>${esc(f.empName)}</b><span>${esc(f.empId)} · ${esc(deptLabel(f.department))}${f.designation ? ' · ' + esc(f.designation) : ''}</span></div></div>
+      <div class="fm-facts">
+        ${fact('Joined', f.joiningDate ? niceDate(f.joiningDate) : '')}
+        ${fact('Last working day', niceDate(f.lastDay))}
+        ${fact('Time with TAZAT', f.joiningDate ? tenure(f.joiningDate, f.lastDay) : '')}
+        ${fact('Reason', f.reason)}
+        ${fact('Phone', p.phone)}${fact('Email', p.email)}
+        ${fact('Marked as left on', f.markedOn ? new Date(f.markedOn).toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'}) : '')}
+      </div>
+      ${f.notes ? `<div class="fm-fact" style="margin-bottom:12px"><small>Notes</small><div style="font-weight:500">${esc(f.notes)}</div></div>` : ''}
+      <div class="fm-h">Handover</div>
+      <div class="fm-checks">
+        <label><input type="checkbox" data-k="idCard" ${f.idCard === 'Yes' ? 'checked' : ''}> ID card returned</label>
+        <label><input type="checkbox" data-k="items" ${f.items === 'Yes' ? 'checked' : ''}> Company items returned (tools, equipment, SIM…)</label>
+        <label><input type="checkbox" data-k="settlement" ${f.settlement === 'Yes' ? 'checked' : ''}> Final settlement done</label>
+      </div>
+      <div class="fm-stats">
+        <div class="fm-stat"><b>${days}</b><span>Days worked</span></div>
+        <div class="fm-stat"><b>${Math.round(hours)}</b><span>Hours</span></div>
+        <div class="fm-stat"><b>${visits.length}</b><span>Visits</span></div>
+        <div class="fm-stat"><b>${leaveDays}</b><span>Leave days</span></div>
+      </div>
+      <div class="fm-h">Attendance by month</div>
+      ${monthRows.length ? `<table class="fm-tbl"><tr><th>Month</th><th>Days</th><th>Hours</th></tr>${monthRows.map(k => {
+        const [y, m] = k.split('-'); return `<tr><td>${new Date(+y, +m - 1, 1).toLocaleDateString('en-IN', {month:'long', year:'numeric'})}</td><td>${months[k].days.size}</td><td>${months[k].hours.toFixed(1)}</td></tr>`; }).join('')}</table>`
+        : '<div class="fm-empty" style="padding:10px">No attendance records found.</div>'}
+      <div class="fm-h">Leave</div>
+      ${leaves.length ? `<table class="fm-tbl"><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th></tr>${leaves.map(r =>
+        `<tr><td>${esc(r.type)}</td><td>${esc(niceDate(r.from))}${r.to && r.to !== r.from ? ' – ' + esc(niceDate(r.to)) : ''}</td><td>${esc(r.days)}</td><td>${esc(r.status)}</td></tr>`).join('')}</table>`
+        : '<div class="fm-empty" style="padding:10px">No leave records.</div>'}
+      <div class="fm-h">Visits (${visits.length})</div>
+      ${visits.length ? `<table class="fm-tbl"><tr><th>Date</th><th>Place</th><th>Photo</th></tr>${visits.slice(0, 60).map(v => {
+        const d = new Date(v.timestamp); return `<tr><td>${isNaN(d) ? esc(v.date) : d.toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'})}</td><td>${esc(v.hospitalName || 'Visit')}${v.note ? `<br><span style="color:#6b7280">${esc(v.note)}</span>` : ''}</td><td>${v.photoUrl ? `<a href="${esc(v.photoUrl)}" target="_blank" rel="noopener">Open ↗</a>` : '—'}</td></tr>`; }).join('')}</table>
+        ${visits.length > 60 ? `<div style="font-size:12px;color:#6b7280;margin-top:6px">Showing the latest 60. The download has all ${visits.length}.</div>` : ''}`
+        : '<div class="fm-empty" style="padding:10px">No visits recorded.</div>'}
+      <div class="fm-actions">
+        <button type="button" id="fmDownload">⬇ Download records (Excel)</button>
+        <button type="button" class="small-btn" id="fmEdit" style="background:#eef0f4;color:#374151">Edit details</button>
+        <button type="button" class="small-btn" id="fmRejoin" style="background:#eef0f4;color:#374151">Re-join</button>
+      </div>`;
+    $('fmBack').onclick = closeDetail;
+    box.querySelectorAll('.fm-checks input').forEach(cb => cb.onchange = async () => {
+      cb.disabled = true;
+      const r = await apiCall({action:'updateFormerEmployee', empId:id, [cb.getAttribute('data-k')]: cb.checked ? 'Yes' : 'No'});
+      cb.disabled = false;
+      if(!r || !r.success){ cb.checked = !cb.checked; alert((r && (r.error || r.message)) || 'Could not save. Check the internet.'); return; }
+      f[cb.getAttribute('data-k')] = cb.checked ? 'Yes' : 'No';
+    });
+    $('fmDownload').onclick = () => download(f, p, att, leaves, visits);
+    $('fmEdit').onclick = () => openDialog({mode:'edit', f});
+    $('fmRejoin').onclick = async () => {
+      if(!confirm(`Bring ${f.empName} (${f.empId}) back to the Team list?\nThey will set a new PIN when they log in. Their old records stay.`)) return;
+      const r = await apiCall({action:'rejoinEmployee', empId:id});
+      if(!r || !r.success){ alert((r && (r.error || r.message)) || 'Could not save. Check the internet.'); return; }
+      alert(`${f.empName} is back on the Team list.`);
+      closeDetail(); await load();
+      if(typeof loadRoster === 'function'){ await loadRoster(); await renderCrewByDept(); }
+    };
+  }
+  function closeDetail(){ $('fmDetailView').style.display = 'none'; $('fmDetailView').innerHTML = ''; $('fmListView').style.display = ''; }
+
+  // One CSV file (opens in Excel) with every section, for audits.
+  function download(f, p, att, leaves, visits){
+    const q = v => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? '"' + (/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"' : s; };
+    const line = a => a.map(q).join(',');
+    const out = [
+      line(['TAZAT Biomedical - Former employee record']), line(['Downloaded', new Date().toLocaleString('en-IN')]), '',
+      line(['PROFILE']),
+      line(['Employee ID', f.empId]), line(['Name', f.empName]), line(['Department', deptLabel(f.department)]),
+      line(['Designation', f.designation || p.designation || '']), line(['Joining date', f.joiningDate]),
+      line(['Last working day', f.lastDay]), line(['Reason', f.reason]), line(['Notes', f.notes]),
+      line(['Phone', p.phone || '']), line(['Email', p.email || '']), line(['City', p.city || '']),
+      line(['ID card returned', f.idCard]), line(['Company items returned', f.items]), line(['Final settlement done', f.settlement]), '',
+      line(['ATTENDANCE']), line(['Date', 'In', 'Out', 'Hours', 'Work type', 'Work done', 'Status', 'Remarks']),
+      ...att.map(r => line([r.date, r.inTime, r.outTime, r.hoursWorked, r.workType, r.workNote, r.workStatus, r.remarks])), '',
+      line(['LEAVE']), line(['Type', 'From', 'To', 'Days', 'Reason', 'Status', 'Admin note']),
+      ...leaves.map(r => line([r.type, r.from, r.to, r.days, r.reason, r.status, r.adminNote])), '',
+      line(['VISITS']), line(['Date and time', 'Place', 'Note', 'Photo link', 'Latitude', 'Longitude']),
+      ...visits.map(v => line([v.timestamp ? new Date(v.timestamp).toLocaleString('en-IN') : v.date, v.hospitalName, v.note, v.photoUrl, v.lat, v.lng]))
+    ];
+    const blob = new Blob(['﻿' + out.join('\r\n')], {type:'text/csv;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${f.empId} - ${f.empName} - former employee record.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  // ---------- Dialog: mark as left / add former / edit ----------
+  // mode 'team' = from the Team list, 'add' = someone removed before this update, 'edit' = change details
+  function openDialog({mode, emp, f}){
+    const ov = document.createElement('div'); ov.className = 'fm-ov';
+    const v = f || {};
+    const title = mode === 'team' ? `Mark ${esc(emp.name)} as left` : mode === 'add' ? 'Add former employee' : `Edit ${esc(v.empName)}`;
+    ov.innerHTML = `<form class="fm-dlg" novalidate>
+      <h3>${title}</h3>
+      ${mode === 'team' ? `<div class="fm-note">Their login will stop. <b>Nothing is deleted</b>: attendance, visits, photos, leave and HR details are kept under Admin → Former. Their ID ${esc(emp.id)} will not be given to anyone else.</div>` : ''}
+      ${mode === 'add' ? `<div class="fm-note">For someone who was removed from the Team list earlier. Use their <b>old Employee ID</b> so their old records link back.</div>` : ''}
+      ${mode === 'add' ? `<div class="fm-row2"><div><label>Employee ID *</label><input name="empId" maxlength="20" autocapitalize="characters"></div>
+        <div><label>Name *</label><input name="empName" maxlength="60"></div></div>
+        <div class="fm-row2"><div><label>Department</label><select name="department">${DEPTS.map(d => `<option value="${d}">${esc(deptLabel(d))}</option>`).join('')}</select></div>
+        <div><label>Joining date</label><input type="date" name="joiningDate"></div></div>` : ''}
+      <div class="fm-row2"><div><label>Last working day *</label><input type="date" name="lastDay" value="${esc(v.lastDay || isoToday())}" max="${isoToday()}"></div>
+        <div><label>Reason *</label><select name="reason"><option value="">Choose…</option>${REASONS.map(r => `<option ${v.reason === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div></div>
+      <label>Notes</label><textarea name="notes" maxlength="400" placeholder="e.g. Resignation letter dated 2 Dec, notice period served">${esc(v.notes || '')}</textarea>
+      ${mode !== 'edit' ? `<div class="fm-h" style="margin-top:10px">Handover (can be ticked later)</div>
+      <div class="fm-checks"><label><input type="checkbox" name="idCard"> ID card returned</label>
+        <label><input type="checkbox" name="items"> Company items returned</label>
+        <label><input type="checkbox" name="settlement"> Final settlement done</label></div>` : ''}
+      <div class="fm-btns"><button type="button" class="fm-cancel">Cancel</button><button type="submit">${mode === 'edit' ? 'Save' : 'Mark as left'}</button></div>
+      ${mode === 'team' ? '<button type="button" class="fm-mistake">Added by mistake? Delete instead</button>' : ''}
+    </form>`;
+    document.body.appendChild(ov);
+    const form = ov.querySelector('form');
+    const close = () => ov.remove();
+    ov.querySelector('.fm-cancel').onclick = close;
+    ov.onclick = e => { if(e.target === ov) close(); };
+    const mistake = ov.querySelector('.fm-mistake');
+    if(mistake) mistake.onclick = async () => {
+      if(!confirm(`Delete ${emp.name} (${emp.id}) completely?\nOnly for someone added by mistake who never worked.`)) return;
+      const r = await apiCall({action:'deleteEmployee', id:emp.id});
+      if(!r || r.success === false){
+        alert(r && r.error === 'HAS_RECORDS' ? `${emp.name} has attendance records, so they can't be deleted. Use "Mark as left" to keep the records.` : ((r && (r.error || r.message)) || 'Could not delete. Check the internet.'));
+        return;
+      }
+      close(); await loadRoster(); await renderCrewByDept();
+    };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const g = n => form.elements[n];
+      const data = {lastDay: g('lastDay').value, reason: g('reason').value, notes: g('notes').value.trim()};
+      if(!data.lastDay){ alert('Enter the last working day.'); return; }
+      if(!data.reason){ alert('Choose the reason for leaving.'); return; }
+      let req;
+      if(mode === 'edit'){
+        req = Object.assign({action:'updateFormerEmployee', empId:v.empId}, data);
+      } else {
+        req = Object.assign({action:'markEmployeeLeft', idCard: g('idCard').checked ? 'Yes' : 'No', items: g('items').checked ? 'Yes' : 'No',
+                             settlement: g('settlement').checked ? 'Yes' : 'No'}, data);
+        if(mode === 'team') req.empId = emp.id;
+        else {
+          req.empId = g('empId').value.trim().toUpperCase(); req.empName = g('empName').value.trim();
+          req.department = g('department').value; req.joiningDate = g('joiningDate').value;
+          if(!req.empId || !req.empName){ alert('Enter the Employee ID and name.'); return; }
+          if(roster.some(x => x.id === req.empId)){ alert(`${req.empId} is still on the Team list. Open Team and tap "Mark as left" next to their name.`); return; }
+        }
+      }
+      const sb = form.querySelector('[type=submit]'); sb.disabled = true; sb.textContent = 'Saving…';
+      const r = await apiCall(req);
+      sb.disabled = false; sb.textContent = mode === 'edit' ? 'Save' : 'Mark as left';
+      if(!r || !r.success){ alert((r && (r.error || r.message)) || 'Could not save. Check the internet.'); return; }
+      close();
+      cache = null;
+      if(mode === 'team'){
+        alert(`${emp.name} is marked as left. Their records are under Admin → Former.`);
+        await loadRoster(); await renderCrewByDept();
+      }
+      await load();
+      if(mode === 'edit') openDetail(v.empId);
+    };
+  }
+
+  // ---------- Team list: Delete -> Mark as left ----------
+  deleteEmployee = function(id){
+    const emp = roster.find(e => e.id === id); if(!emp) return;
+    openDialog({mode:'team', emp});
+  };
+  const prevRender = renderCrewByDept;
+  renderCrewByDept = async function(){
+    const r = await prevRender.apply(this, arguments);
+    document.querySelectorAll('#crewByDept .del-btn').forEach(b => { b.textContent = 'Mark as left'; });
+    return r;
+  };
+  // New employee: refuse an ID that belonged to someone who left
+  const prevAdd = addEmployee;
+  addEmployee = async function(){
+    const id = ($('newEmpId') || {}).value ? $('newEmpId').value.trim() : '';
+    if(!loaded && id) await load();
+    const used = former.find(f => f.empId.toLowerCase() === id.toLowerCase());
+    if(used){ alert(`ID ${used.empId} belonged to ${used.empName} (left ${niceDate(used.lastDay)}). Please use a new ID.`); return; }
+    return prevAdd.apply(this, arguments);
+  };
+
+  $('fmSearch').oninput = renderList;
+  $('fmAddBtn').onclick = () => openDialog({mode:'add'});
+  const origShow = showAdminSection;
+  showAdminSection = function(s){
+    const r = origShow.apply(this, arguments);
+    if(s === 'former'){ closeDetail(); load(); }
+    return r;
+  };
+  if(currentAdminSection() === 'former') showAdminSection('former');
+})();
+</script>
+
+<style>
+  .wr-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0 4px;}
+  .wr-stat{border:1px solid var(--border);border-radius:16px;padding:14px;background:#fff;}
+  .wr-stat b{display:block;font-size:28px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;}
+  .wr-stat span{font-size:12px;color:var(--muted);font-weight:600;}
+  .wr-stat.brand{background:var(--maroon);border-color:var(--maroon);color:#fff;}
+  .wr-stat.brand span{color:#efd9dd;}
+  @media (max-width:480px){.wr-stats{gap:8px;}.wr-stat{padding:12px 10px;}.wr-stat b{font-size:22px;}.wr-stat span{font-size:11px;}}
+  .wr-h{margin:18px 0 6px;font-size:13px;font-weight:800;color:var(--text);display:flex;justify-content:space-between;align-items:center;}
+  .wr-row{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--border);}
+  .wr-row:first-of-type{border-top:0;}
+  .wr-av{width:36px;height:36px;border-radius:50%;background:var(--brand-soft);color:var(--maroon);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex:0 0 auto;}
+  .wr-main{flex:1;min-width:0;}
+  .wr-main b{font-size:14px;}
+  .wr-main .wr-meta{font-size:12px;color:var(--muted);}
+  .wr-main .wr-work{font-size:13.5px;margin-top:4px;line-height:1.45;white-space:pre-wrap;word-break:break-word;}
+  .wr-badge{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap;}
+  .wr-badge.green{background:var(--green-soft);color:#166534;}
+  .wr-badge.warn{background:#fff6e0;color:#8a5a00;}
+  .wr-badge.red{background:var(--red-soft);color:#991b1b;}
+  .wr-badge.grey{background:#f1f2f5;color:var(--muted);}
+  .wr-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+  .wr-acts button{width:auto;margin:0;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700;}
+  .wr-ok{background:var(--maroon);color:#fff;border:0;}
+  .wr-back{background:#fff;color:var(--text);border:1.5px solid var(--text);}
+  .wr-backbox{margin-top:8px;display:none;}
+  .wr-backbox textarea{min-height:56px;}
+  .wr-empty{font-size:13px;color:var(--muted);padding:8px 0;}
+  #wrMyCard{display:none;}
+  #wrMyCard .wr-row .wr-acts button{padding:7px 14px;}
+</style>
+<script>
+/* ===== Work review (WorkReview.gs) =====
+   Admin > Work review: approve or send back "Pending Approval" work, see pending work and today's completed work.
+   Employee: their open "In Progress" / sent-back work shows on the Check-in screen until they mark it done. */
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ini = n => String(n || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const niceDay = k => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(k || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short'}) : (k || ''); };
+  const err = r => (r && (r.error || r.message)) || 'Could not save. Check the internet.';
+
+  // ---------- Admin section ----------
+  const bar = $('adminSubnav'), team = document.querySelector('[data-admin-section="team"]');
+  if(bar && team){
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'subnav-btn'; btn.setAttribute('data-sec', 'work');
+    btn.innerHTML = 'Work review<span class="subnav-count" id="snWork"></span>';
+    btn.onclick = () => showAdminSection('work');
+    const after = bar.querySelector('[data-sec="team"]');
+    after.parentNode.insertBefore(btn, after.nextSibling);
+
+    const sec = document.createElement('section');
+    sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'work');
+    sec.innerHTML = `
+      <div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span>Work review</div>
+      <p class="card-sub">From the work status chosen at punch-out. Pending work over 3 working days is flagged for the manager, over 7 for admin.</p>
+      <div class="wr-stats">
+        <div class="wr-stat brand"><b id="wrStA">–</b><span>Waiting for approval</span></div>
+        <div class="wr-stat"><b id="wrStC">–</b><span>Completed today</span></div>
+        <div class="wr-stat"><b id="wrStP">–</b><span>Pending too long</span></div>
+      </div>
+      <div class="wr-h">Approval needed</div><div id="wrApprovals" class="loading">Loading…</div>
+      <div class="wr-h">Pending work</div><div id="wrPending"></div>
+      <div class="wr-h">Completed today</div><div id="wrDone"></div>`;
+    team.parentNode.insertBefore(sec, team.nextSibling);
+
+    async function load(){
+      const r = await apiCall({action:'getWorkReview'});
+      if(!r || !Array.isArray(r.approvals)){ $('wrApprovals').className = ''; $('wrApprovals').innerHTML = '<div class="wr-empty">Could not load. Check the internet and that you are logged in as admin.</div>'; return; }
+      const late = r.pending.filter(p => p.flag);
+      $('wrStA').textContent = r.approvals.length; $('wrStC').textContent = r.completedToday.length; $('wrStP').textContent = late.length;
+      $('snWork').textContent = r.approvals.length ? r.approvals.length : '';
+      $('wrApprovals').className = '';
+      $('wrApprovals').innerHTML = r.approvals.length ? r.approvals.map((a, i) => `
+        <div class="wr-row"><span class="wr-av">${esc(ini(a.empName))}</span><div class="wr-main">
+          <b>${esc(a.empName)}</b> <span class="wr-meta">· ${esc(a.empId)} · ${esc(niceDay(a.date))}${a.workType ? ' · ' + esc(a.workType) : ''}</span>
+          <div class="wr-work">${esc(a.work || '(no work note)')}</div>
+          <div class="wr-acts"><button type="button" class="wr-ok" data-i="${i}">Approve</button><button type="button" class="wr-back" data-i="${i}">Send back</button></div>
+          <div class="wr-backbox" id="wrBack${i}"><textarea placeholder="What should ${esc(a.empName.split(' ')[0])} fix or add?"></textarea><div class="wr-acts"><button type="button" class="wr-ok wr-send" data-i="${i}">Send back with note</button></div></div>
+        </div></div>`).join('') : '<div class="wr-empty">Nothing waiting for approval.</div>';
+      $('wrApprovals').querySelectorAll('.wr-ok:not(.wr-send)').forEach(b => b.onclick = () => decide(r.approvals[+b.dataset.i], 'Approved', '', b));
+      $('wrApprovals').querySelectorAll('.wr-back').forEach(b => b.onclick = () => { const box = $('wrBack' + b.dataset.i); box.style.display = box.style.display === 'block' ? 'none' : 'block'; });
+      $('wrApprovals').querySelectorAll('.wr-send').forEach(b => b.onclick = () => {
+        const note = $('wrBack' + b.dataset.i).querySelector('textarea').value.trim();
+        if(!note){ alert('Write a short note so the employee knows what to fix.'); return; }
+        decide(r.approvals[+b.dataset.i], 'Sent back', note, b);
+      });
+      $('wrPending').innerHTML = r.pending.length ? r.pending.map(p => `
+        <div class="wr-row"><span class="wr-av">${esc(ini(p.empName))}</span><div class="wr-main">
+          <b>${esc(p.empName)}</b> <span class="wr-meta">· since ${esc(niceDay(p.date))}${p.sentBack ? ' · sent back' : ''}</span>
+          <div class="wr-work">${esc(p.work || '(no work note)')}</div></div>
+          <span class="wr-badge ${p.flag === 'admin' ? 'red' : p.flag ? 'warn' : 'grey'}">${p.daysOpen} day${p.daysOpen === 1 ? '' : 's'}${p.flag === 'admin' ? ' · admin' : p.flag ? ' · manager' : ''}</span></div>`).join('')
+        : '<div class="wr-empty">No pending work.</div>';
+      $('wrDone').innerHTML = r.completedToday.length ? r.completedToday.map(c => `
+        <div class="wr-row"><span class="wr-av">${esc(ini(c.empName))}</span><div class="wr-main"><b>${esc(c.empName)}</b>
+          <div class="wr-work">${esc(c.work || '(no work note)')}</div></div><span class="wr-badge green">Completed</span></div>`).join('')
+        : '<div class="wr-empty">Nothing completed yet today.</div>';
+    }
+    async function decide(item, decision, note, b){
+      b.disabled = true;
+      const r = await apiCall({action:'decideWork', key:item.key, decision, note});
+      b.disabled = false;
+      if(!r || !r.success){ alert(err(r)); return; }
+      load();
+    }
+    const origShow = showAdminSection;
+    showAdminSection = function(s){ const r = origShow.apply(this, arguments); if(s === 'work') load(); return r; };
+    if(currentAdminSection() === 'work') showAdminSection('work');
+  }
+
+  // ---------- Employee: my pending work on the Check-in screen ----------
+  const anchor = $('myShiftLine') || $('empCard');
+  if(!anchor || typeof onEmployeeChange !== 'function') return;
+  const card = document.createElement('div');
+  card.className = 'card'; card.id = 'wrMyCard';
+  card.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>My pending work</div><div id="wrMyList"></div>`;
+  anchor.parentNode.insertBefore(card, anchor.nextSibling);
+  let who = '';
+  async function loadMine(empId){
+    who = empId || '';
+    if(!who){ card.style.display = 'none'; return; }
+    const r = await apiCall({action:'getMyPending', empId: who});
+    if(who !== empId) return;
+    const items = (r && Array.isArray(r.items)) ? r.items : [];
+    if(!items.length){ card.style.display = 'none'; return; }
+    card.style.display = 'block';
+    $('wrMyList').innerHTML = items.map((it, i) => `
+      <div class="wr-row"><div class="wr-main">
+        <span class="wr-badge ${it.awaiting ? 'grey' : it.sentBack ? 'red' : 'warn'}">${it.awaiting ? 'Waiting for approval' : it.sentBack ? 'Sent back' : 'Pending'} · ${esc(niceDay(it.date))}</span>
+        <div class="wr-work">${esc(it.work || '(no work note)')}</div>
+        ${it.sentBack && it.adminNote ? `<div class="wr-meta" style="margin-top:4px">Admin: ${esc(it.adminNote)}</div>` : ''}
+        ${it.open ? `<div class="wr-acts"><button type="button" class="wr-ok" data-i="${i}">Mark done</button></div>` : ''}
+      </div></div>`).join('');
+    $('wrMyList').querySelectorAll('.wr-ok').forEach(b => b.onclick = async () => {
+      const it = items[+b.dataset.i];
+      b.disabled = true;
+      const res = await apiCall({action:'markWorkDone', empId: who, key: it.key, note: ''});
+      b.disabled = false;
+      if(!res || !res.success){ alert(err(res)); return; }
+      loadMine(who);
+    });
+  }
+  const prevChange = onEmployeeChange;
+  onEmployeeChange = async function(){
+    const r = await prevChange.apply(this, arguments);
+    const sel = $('empSelect');
+    loadMine(sel ? sel.value : '');
+    return r;
+  };
+})();
+</script>
+
 <script>
 /* ===== Security add-on =====
    The admin PIN is no longer in this page. "Unlock" sends the PIN to the server (Security.gs),
@@ -3888,6 +4572,96 @@ window.tazatTrackerInstall = function(T){
     ss.del(KEY); ss.del(EXP);
     return prevSignOut.apply(this, arguments);
   };
+})();
+</script>
+
+<style>
+  /* ===== TAZAT new design (Dec 2026): approved mockup look on the live app.
+     Only colours from the TAZAT Biomedical design system. Layout-only: no IDs or behaviour change. ===== */
+  :root{--radius:20px;--shadow:0 1px 2px rgba(16,24,40,.04),0 2px 6px rgba(16,24,40,.05);--brand-line:#efd9dd;--brand-dash:#d8aab3;--track:#eef0f4;}
+  .card{border-radius:20px;padding:20px;margin-bottom:16px;}
+  .card-title{font-size:16px;gap:10px;}
+  .card-title .ic{width:32px;height:32px;border-radius:10px;}
+  .small-btn{border-radius:999px;}
+  .admin-head h2{font-size:26px;letter-spacing:-.4px;}
+  .admin-head p{font-size:13px;}
+  .admin-stats{gap:12px;margin-bottom:8px;}
+  .admin-stats .stat{border-radius:20px;padding:18px;}
+  .admin-stats .stat b{font-size:34px;letter-spacing:-.5px;}
+  .admin-stats .stat span{font-size:12px;}
+  .admin-stats .stat:first-child{background:var(--maroon);border-color:var(--maroon);box-shadow:0 8px 24px rgba(122,22,38,.22);}
+  .admin-stats .stat:first-child b,.admin-stats .stat:first-child span{color:#fff !important;}
+  .subnav-btn{border-radius:999px;}
+  .tz-menu-label{display:none;}
+  .subnav-btn .tz-ic{display:none;}
+
+  /* Desktop admin: sidebar + content (like the approved dashboard) */
+  @media (min-width:1024px){
+    body.tz-wide .page{max-width:1320px;}
+    body.tz-wide .appbar-inner{max-width:1320px;}
+    body.tz-wide #adminContent{display:grid !important;grid-template-columns:248px minmax(0,1fr);column-gap:24px;align-items:start;}
+    body.tz-wide #adminContent > *:not(#adminSubnav){grid-column:2;}
+    body.tz-wide #adminSubnav{
+      grid-column:1;grid-row:1 / span 80;position:sticky;top:calc(124px + var(--tz-top));
+      flex-direction:column;gap:4px;margin:0;padding:16px;overflow:visible;
+      background:#fff;border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow);
+    }
+    body.tz-wide .tz-menu-label{display:block;font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);padding:4px 12px 8px;}
+    body.tz-wide .subnav-btn{
+      position:relative;flex:none;width:100%;display:flex;align-items:center;gap:12px;text-align:left;
+      padding:10px 12px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-size:14px;font-weight:700;
+    }
+    body.tz-wide .subnav-btn:hover{background:var(--brand-soft);color:var(--maroon);}
+    body.tz-wide .subnav-btn.active{background:var(--brand-soft);color:var(--maroon);}
+    body.tz-wide .subnav-btn.active::before{content:"";position:absolute;left:-16px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--maroon);}
+    body.tz-wide .subnav-btn .tz-ic{display:inline-flex;width:20px;height:20px;flex:0 0 auto;}
+    body.tz-wide .subnav-count{margin-left:auto;}
+    body.tz-wide .admin-stats{grid-template-columns:repeat(3,minmax(0,1fr));}
+  }
+</style>
+<script>
+/* ===== Design add-on: sidebar icons + wide desktop layout switch ===== */
+(function(){
+  const bar = document.getElementById('adminSubnav');
+  const panel = document.getElementById('adminPanel');
+  const content = document.getElementById('adminContent');
+  if(!bar || !panel || !content) return;
+  const P = {
+    team: 'M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M17 11a3 3 0 1 0 0-6',
+    map: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+    photos: 'M5 5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM21 17l-5-5-9 8',
+    hours: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+    leave: 'M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 9h18M8 2v4M16 2v4',
+    records: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5',
+    reports: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+    former: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM17 11h6',
+    work: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9'
+  };
+  function decorate(){
+    if(!bar.querySelector('.tz-menu-label')){
+      const l = document.createElement('div'); l.className = 'tz-menu-label'; l.textContent = 'Menu';
+      bar.insertBefore(l, bar.firstChild);
+    }
+    bar.querySelectorAll('.subnav-btn').forEach(b => {
+      if(b.querySelector('.tz-ic')) return;
+      const d = P[b.getAttribute('data-sec')] || P.reports;
+      const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      s.setAttribute('class', 'tz-ic'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+      s.innerHTML = '<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
+      b.insertBefore(s, b.firstChild);
+    });
+  }
+  function layout(){
+    const on = window.innerWidth >= 1024 && panel.style.display !== 'none' && content.style.display !== 'none';
+    document.body.classList.toggle('tz-wide', on);
+  }
+  decorate();
+  new MutationObserver(decorate).observe(bar, {childList: true});
+  const mo = new MutationObserver(layout);
+  mo.observe(panel, {attributes: true, attributeFilter: ['style']});
+  mo.observe(content, {attributes: true, attributeFilter: ['style']});
+  window.addEventListener('resize', layout);
+  layout();
 })();
 </script>
 
