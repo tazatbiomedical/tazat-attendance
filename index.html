@@ -5795,7 +5795,10 @@ window.tazatTrackerInstall = function(T){
   async function loadMine(){
     const card = $('ctCard'); if(!card) return;
     const id = who();
-    if(!id){ card.style.display = 'none'; return; }
+    // only field engineers (Calibration / Rental team) make certificates and invoices
+    const emp = (typeof roster !== 'undefined' ? roster : []).find(e => e.id === id);
+    const engineer = emp && ['C1-Calibration', 'R2-Rental'].indexOf(emp.department) !== -1;
+    if(!id || !engineer){ card.style.display = 'none'; return; }
     const r = await apiCall({action:'getMyDocs', empId: id});
     card.style.display = 'block';
     if(!r || !r.success){ $('ctMine').innerHTML = ''; return; }
@@ -5934,12 +5937,17 @@ window.tazatTrackerInstall = function(T){
       s.innerHTML = '<option value="">Choose your name</option>' + (typeof roster !== 'undefined' ? roster : []).map(e => `<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.id)})</option>`).join('');
       s.value = keep;
     }
+    let poll = null;
     async function refresh(){
+      const was = me.status;
       const r = await apiCall({action:'deviceStatus'});
       me = r || {status: 'None'};
+      // while waiting, check every 10 seconds so approval shows up by itself
+      if(me.status === 'Pending' && !poll) poll = setInterval(() => { if(!document.hidden) refresh(); }, 10000);
+      if(me.status !== 'Pending' && poll){ clearInterval(poll); poll = null; }
       if(me.status === 'Approved'){
         card.style.display = 'none';
-        ok.innerHTML = `<i></i><span>This phone is approved for <b>${esc(me.empName)}</b> · no PIN needed</span>`; ok.style.display = 'flex';
+        ok.innerHTML = `<i></i><span>${was === 'Pending' ? '<b>Approved!</b> ' : ''}This phone is approved for <b>${esc(me.empName)}</b> · no PIN needed</span>`; ok.style.display = 'flex';
         const sel = $('empSelect');
         if(sel && sel.value !== me.empId){ sel.value = me.empId; if(sel.value === me.empId) await onEmployeeChange(); }
         if(sel) sel.disabled = true;
@@ -5949,7 +5957,9 @@ window.tazatTrackerInstall = function(T){
       if($('empSelect')) $('empSelect').disabled = false;
       card.style.display = 'block'; fillNames();
       $('dvWait').style.display = me.status === 'Pending' ? 'block' : 'none';
-      $('dvWait').textContent = me.status === 'Pending' ? `Waiting for the admin to approve this phone for ${me.empName}. You can still punch with your PIN meanwhile.` : '';
+      $('dvWait').textContent = me.status === 'Pending' ? `Request sent. Waiting for the admin to approve this phone for ${me.empName}. This screen updates by itself once approved. You can still punch with your PIN meanwhile.` : '';
+      $('dvAsk').textContent = me.status === 'Pending' ? 'Request sent' : 'Request approval';
+      $('dvAsk').disabled = me.status === 'Pending';
       if(me.status === 'Pending') $('dvWho').value = me.empId;
     }
     $('dvAsk').onclick = async () => {
@@ -5960,6 +5970,7 @@ window.tazatTrackerInstall = function(T){
       if(!r || !r.success){ alert(err(r)); return; }
       refresh();
     };
+    $('dvWho').onchange = () => { if(me.status !== 'Pending') return; const same = $('dvWho').value === me.empId; $('dvAsk').disabled = same; $('dvAsk').textContent = same ? 'Request sent' : 'Request approval'; };
     // approved phone: no PIN for its own employee, and no punching for anyone else
     const prevPin = ensurePinReady;
     ensurePinReady = async function(empId, empName){
