@@ -3366,6 +3366,58 @@ updateNav();
     $('mpStreet').onclick = () => { map.removeLayer(sat); street.addTo(map); $('mpStreet').classList.add('on'); $('mpSat').classList.remove('on'); };
   }
 
+  // Clean the day's path: phones sometimes report an old or cell-tower location far away,
+  // which draws long zig-zag lines. Drop points with poor accuracy and impossible jumps
+  // (faster than a vehicle). If the person really moved (e.g. phone was offline), 3 points
+  // in a row that agree with each other are accepted as the new place.
+  const KM = (a, b) => { const R = 6371, r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  const MAX_ACC_M = 300, MAX_KMH = 110;
+  function cleanPath(points){
+    const ok = [], wait = [];
+    const fast = (a, b) => { const d = KM(a, b), h = Math.max((new Date(b[2]) - new Date(a[2])) / 3600000, 1 / 60); return d > 1 && d / h > MAX_KMH; };
+    points.forEach(p => {
+      if(p[3] > MAX_ACC_M) return;                       // rough cell-tower fix
+      if(!ok.length || !fast(ok[ok.length - 1], p)){ ok.push(p); wait.length = 0; return; }
+      if(wait.length && fast(wait[wait.length - 1], p)) wait.length = 0;
+      wait.push(p);
+      if(wait.length >= 3){ ok.push(...wait); wait.length = 0; }
+    });
+    // a jump right at the start: if the first point disagrees with the rest, drop it
+    if(ok.length > 2 && fast(ok[0], ok[1]) && !fast(ok[1], ok[2])) ok.shift();
+    return ok.length ? ok : points.slice(-1);
+  }
+
+  // ---- Road route for one person (Routes.gs). Fetched once per day/person/point-count. ----
+  const routes = {};
+  function routeFor(p){
+    const k = data.date + '|' + p.empId + '|' + p.points.length;
+    if(routes[k] === undefined){
+      routes[k] = 'loading';
+      $('mpUpdated').textContent = 'Drawing road route…';
+      apiCall({action:'getRouteDay', date: data.date, empId: p.empId}).then(r => {
+        routes[k] = (r && r.success && Array.isArray(r.segments)) ? r : null;
+        $('mpUpdated').textContent = routes[k] ? (routes[k].roadOk ? 'Road route ready' : 'Road route (dotted parts: no road found)') : 'Road route not available';
+        if($('mpWho').value === p.empId) draw();
+      }, () => { routes[k] = null; $('mpUpdated').textContent = 'Road route not available'; });
+    }
+    return routes[k];
+  }
+  // Google encoded polyline -> [[lat,lng],...]
+  function decodePoly(s){
+    const out = []; let i = 0, lat = 0, lng = 0;
+    while(i < s.length){
+      for(const which of [0, 1]){
+        let b, shift = 0, res = 0;
+        do { b = s.charCodeAt(i++) - 63; res |= (b & 31) << shift; shift += 5; } while(b >= 32 && i < s.length);
+        const d = (res & 1) ? ~(res >> 1) : (res >> 1);
+        if(which === 0) lat += d; else lng += d;
+      }
+      out.push([lat / 1e5, lng / 1e5]);
+    }
+    return out;
+  }
+
   function ago(iso){
     const m = Math.round((Date.now() - new Date(iso).getTime())/60000);
     return m < 1 ? 'just now' : m < 60 ? m+' min ago' : Math.floor(m/60)+'h '+(m%60)+'m ago';
@@ -3399,9 +3451,21 @@ updateNav();
       const st = stateOf(p);
       const last = p.points[p.points.length-1];
       if(pts.length > 1){
-        L.polyline(pts, {color: ROUTE_COLORS[i % ROUTE_COLORS.length], weight: who ? 5 : 3, opacity:.9}).addTo(layer);
+        const color = ROUTE_COLORS[i % ROUTE_COLORS.length];
+        const road = who ? routeFor(p) : null;
+        if(road && road !== 'loading'){
+          // road route from Google (Routes.gs); stretches Google couldn't route are dotted
+          road.segments.forEach(s => {
+            if(s.enc) L.polyline(decodePoly(s.enc), {color, weight:5, opacity:.95}).addTo(layer);
+            else L.polyline(s.line, {color, weight:4, opacity:.8, dashArray:'2 8'}).addTo(layer);
+          });
+          road.stops.forEach(s => L.circleMarker([s.lat, s.lng], {radius:8, color:'#fff', weight:2, fillColor:'#7a1626', fillOpacity:1})
+            .bindTooltip(`Stopped ${timeOf(s.from)} – ${timeOf(s.to)} (${s.minutes >= 60 ? Math.floor(s.minutes / 60) + 'h ' : ''}${s.minutes % 60} min)`).addTo(layer));
+        } else {
+          L.polyline(pts, {color, weight: who ? 4 : 3, opacity: who ? .5 : .9, dashArray: who ? '2 8' : null}).addTo(layer);
+        }
         if(who){ // small dots with times along the selected person's route
-          p.points.forEach(x => L.circleMarker([x[0], x[1]], {radius:3, color:'#fff', weight:1, fillColor:ROUTE_COLORS[i % ROUTE_COLORS.length], fillOpacity:1})
+          p.points.forEach(x => L.circleMarker([x[0], x[1]], {radius:2.5, color:'#fff', weight:1, fillColor:color, fillOpacity:1})
             .bindTooltip(timeOf(x[2])).addTo(layer));
         }
         L.circleMarker(pts[0], {radius:6, color:'#fff', weight:2, fillColor:'#111827', fillOpacity:1}).bindTooltip('Start '+timeOf(p.points[0][2])).addTo(layer);
@@ -3412,7 +3476,7 @@ updateNav();
       const icon = L.divIcon({className:'mp-pin', html: face + `<div class="tag">${esc(p.empName.split(' ')[0])}</div>`, iconSize:[38,38], iconAnchor:[19,19]});
       const g = `https://www.google.com/maps/search/?api=1&query=${last[0]},${last[1]}`;
       L.marker([last[0], last[1]], {icon, zIndexOffset: st.color === '#1f9d55' ? 1000 : 0}).addTo(layer)
-        .bindPopup(`<div class="mp-pop"><b>${esc(p.empName)}</b><br>${esc(st.label)}<br>Last seen ${timeOf(last[2])} (${ago(last[2])})<br>${p.points.length} points today${p.battery ? ' · battery ' + esc(p.battery) : ''}<br><a href="${g}" target="_blank" rel="noopener">Open in Google Maps ↗</a></div>`);
+        .bindPopup(`<div class="mp-pop"><b>${esc(p.empName)}</b><br>${esc(st.label)}<br>Last seen ${timeOf(last[2])} (${ago(last[2])})<br>${p.points.length} points today${p.hidden ? ` (${p.hidden} wrong GPS points hidden)` : ''}${p.battery ? ' · battery ' + esc(p.battery) : ''}<br><a href="${g}" target="_blank" rel="noopener">Open in Google Maps ↗</a></div>`);
       pts.forEach(x => bounds.push(x));
     });
     if(bounds.length && !fitted){ map.invalidateSize(); map.fitBounds(bounds, {padding:[40,40], maxZoom:16, animate:false}); fitted = true; }
@@ -3444,6 +3508,7 @@ updateNav();
         $('mpInfo').textContent = 'Could not load the map data. Check that the latest Hours.gs is deployed.';
         return;
       }
+      Object.values(pd.people).forEach(p => { const all = p.points.length; p.points = cleanPath(p.points); p.hidden = all - p.points.length; });
       data = pd;
       hours = {};
       ((hd && hd.rows) || []).forEach(r => hours[r.empId] = r.status);
