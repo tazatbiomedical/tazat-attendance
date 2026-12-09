@@ -4744,6 +4744,306 @@ window.tazatTrackerInstall = function(T){
 })();
 </script>
 
+<style>
+  .sc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;}
+  .sc-new{width:auto !important;margin:0 !important;background:var(--maroon) !important;color:#fff !important;border-color:var(--maroon) !important;border-radius:999px !important;padding:10px 18px !important;font-weight:700;}
+  .sc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0;}
+  @media (max-width:560px){.sc-stats{grid-template-columns:repeat(2,minmax(0,1fr));}}
+  .sc-stat{border:1px solid var(--border);border-radius:16px;padding:14px;background:#fff;}
+  .sc-stat b{display:block;font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;}
+  .sc-stat span{font-size:12px;color:var(--muted);font-weight:600;}
+  .sc-stat.brand{background:var(--maroon);border-color:var(--maroon);color:#fff;}
+  .sc-stat.brand span{color:#efd9dd;}
+  .sc-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start;}
+  @media (max-width:1100px){.sc-board{grid-template-columns:repeat(2,minmax(0,1fr));}}
+  @media (max-width:560px){.sc-board{grid-template-columns:1fr;}}
+  .sc-col{background:#f7f8fa;border:1px solid var(--border);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0;}
+  .sc-col h4{margin:0;font-size:13px;font-weight:800;display:flex;justify-content:space-between;align-items:center;}
+  .sc-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px;text-align:left;width:100%;margin:0;color:inherit;box-shadow:0 1px 2px rgba(16,24,40,.04);cursor:pointer;}
+  .sc-card.crit{border:1.5px solid var(--maroon);}
+  .sc-card b{font-size:13.5px;}
+  .sc-card .sc-sub{font-size:12px;color:var(--muted);}
+  .sc-row{display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  .sc-badge{font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap;background:#f1f2f5;color:var(--muted);}
+  .sc-badge.red{background:var(--red-soft);color:#991b1b;}
+  .sc-badge.warn{background:#fff6e0;color:#8a5a00;}
+  .sc-badge.green{background:var(--green-soft);color:#166534;}
+  .sc-badge.brand{background:var(--brand-soft);color:var(--maroon);}
+  .sc-steps{display:flex;gap:4px;}
+  .sc-steps i{flex:1;height:6px;border-radius:999px;background:#eef0f4;}
+  .sc-steps i.on{background:var(--maroon);}
+  .sc-empty{font-size:12.5px;color:var(--muted);padding:6px 2px;}
+  .sc-ov{position:fixed;inset:0;z-index:1600;background:rgba(17,24,39,.5);display:flex;align-items:flex-end;justify-content:center;}
+  @media (min-width:640px){.sc-ov{align-items:center;}}
+  .sc-dlg{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));}
+  @media (min-width:640px){.sc-dlg{border-radius:20px;}}
+  .sc-dlg h3{margin:0 0 4px;font-size:18px;}
+  .sc-dlg label{margin-top:10px;}
+  .sc-pri{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+  .sc-pri button{margin:0;border-radius:999px;padding:9px 0;font-size:13px;font-weight:700;background:#fff;color:var(--text);border:1px solid var(--border);}
+  .sc-pri button.on.Critical{background:var(--red-soft);color:#991b1b;border:2px solid #991b1b;}
+  .sc-pri button.on.High{background:#fff6e0;color:#8a5a00;border:2px solid #8a5a00;}
+  .sc-pri button.on.Normal{background:#f1f2f5;color:var(--text);border:2px solid var(--text);}
+  .sc-pri button.on.Low{background:var(--brand-soft);color:var(--maroon);border:2px solid var(--maroon);}
+  .sc-target{font-size:12.5px;font-weight:700;margin-top:6px;}
+  .sc-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .sc-btns{display:flex;gap:8px;margin-top:16px;}
+  .sc-btns button{flex:1;margin:0;border-radius:999px;}
+  .sc-cancel{background:#f1f2f5 !important;color:var(--text) !important;}
+  .sc-save{background:var(--maroon) !important;color:#fff !important;}
+  .sc-kv{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;font-size:13.5px;margin-top:8px;}
+  .sc-kv dt{color:var(--muted);} .sc-kv dd{margin:0;word-break:break-word;}
+  #scMyCard{display:none;}
+  #scMyCard.ring{animation:scRing 1s ease 3;}
+  @keyframes scRing{0%,100%{box-shadow:var(--shadow);}50%{box-shadow:0 0 0 4px rgba(122,22,38,.35);}}
+  @media (prefers-reduced-motion:reduce){#scMyCard.ring{animation:none;}}
+  .sc-my{border-top:1px solid var(--border);padding:12px 0;display:flex;flex-direction:column;gap:6px;}
+  .sc-my:first-of-type{border-top:0;}
+  .sc-my .sc-acts{display:flex;gap:8px;flex-wrap:wrap;}
+  .sc-my .sc-acts button,.sc-my .sc-acts a{width:auto;margin:0;padding:9px 16px;border-radius:999px;font-size:13px;font-weight:700;text-decoration:none;}
+  .sc-go{background:var(--maroon);color:#fff;border:0;}
+  .sc-alt{background:#fff;color:var(--text);border:1px solid var(--border);}
+</style>
+<script>
+/* ===== Service calls (ServiceCalls.gs) =====
+   Admin > Service calls: board, new call (facility + machine from the directory), suggested engineer
+   (team by machine, working now, nearest, least busy), reassign, cancel.
+   Engineer (Check-in screen): "My service calls" with Accept -> On the way -> Reached -> Done steps;
+   checks every minute and beeps / vibrates when a new call arrives while the app is open. */
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const err = r => (r && (r.error || r.message)) || 'Could not save. Check the internet.';
+  const when = iso => { const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('en-IN', {day:'numeric', month:'short', hour:'numeric', minute:'2-digit'}); };
+  const left = iso => { const m = Math.round((new Date(iso) - Date.now()) / 60000); if(isNaN(m)) return ''; const a = Math.abs(m), t = a >= 1440 ? Math.round(a / 1440) + ' d' : a >= 60 ? Math.floor(a / 60) + 'h ' + (a % 60) + 'm' : a + 'm'; return m < 0 ? t + ' late' : t + ' left'; };
+  const PRI = {Critical:'red', High:'warn', Normal:'', Low:'brand'};
+  const TXT = {Critical:'Reach within 4 hours · fix within 24 hours', High:'Reach within 8 hours · fix within 48 hours', Normal:'Reach within 24 hours · fix within 72 hours', Low:'Within 7 days'};
+  const STEP = {'Not assigned':0, 'Assigned':1, 'Accepted':1, 'On the way':2, 'Reached':3, 'Needs part':3, 'Revisit':3, 'Done':4, 'Cancelled':4};
+  const open = c => ['Done', 'Cancelled'].indexOf(c.status) === -1;
+  const km = (a, b, c, d) => { const R = 6371, x = (c - a) * Math.PI / 180, y = (d - b) * Math.PI / 180;
+    const h = Math.sin(x / 2) ** 2 + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+
+  // ---------- Admin ----------
+  const bar = $('adminSubnav'), team = document.querySelector('[data-admin-section="team"]');
+  if(bar && team){
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'subnav-btn'; btn.setAttribute('data-sec', 'calls');
+    btn.innerHTML = 'Service calls<span class="subnav-count" id="snCalls"></span>';
+    btn.onclick = () => showAdminSection('calls');
+    const t = bar.querySelector('[data-sec="team"]'); t.parentNode.insertBefore(btn, t.nextSibling);
+
+    const sec = document.createElement('section');
+    sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'calls');
+    sec.innerHTML = `
+      <div class="sc-head"><div><div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></span>Service calls</div>
+        <p class="card-sub">Log a customer's call; the engineer updates it on the phone. Critical calls e-mail you at once.</p></div>
+        <button type="button" class="small-btn sc-new" id="scNewBtn">+ New service call</button></div>
+      <div class="sc-stats">
+        <div class="sc-stat brand"><b id="scStOpen">–</b><span>Open calls</span></div>
+        <div class="sc-stat"><b id="scStCrit">–</b><span>Critical open</span></div>
+        <div class="sc-stat"><b id="scStLate">–</b><span>Past target</span></div>
+        <div class="sc-stat"><b id="scStDone">–</b><span>Closed today</span></div>
+      </div>
+      <div class="sc-board" id="scBoard"><div class="loading">Loading…</div></div>`;
+    team.parentNode.insertBefore(sec, team.nextSibling);
+
+    let D = null;
+    async function load(){
+      const r = await apiCall({action:'getCalls'});
+      if(!r || !Array.isArray(r.calls)){ $('scBoard').innerHTML = '<div class="sc-empty">Could not load. Check the internet and that you are logged in as admin.</div>'; return; }
+      D = r; render();
+    }
+    const late = c => open(c) && ((!c.reachedAt && new Date(c.reachBy) < new Date()) || new Date(c.fixBy) < new Date());
+    function card(c){
+      const s = STEP[c.status] || 0;
+      return `<button type="button" class="sc-card ${c.priority === 'Critical' && open(c) ? 'crit' : ''}" data-id="${esc(c.callId)}">
+        <div class="sc-row"><span class="sc-badge ${PRI[c.priority]}">${esc(c.priority)}</span>
+          <span class="sc-sub" style="${late(c) ? 'color:#991b1b;font-weight:700' : ''}">${open(c) ? esc(left(c.reachedAt ? c.fixBy : c.reachBy)) : esc(c.status)}</span></div>
+        <b>${esc(c.equipment || 'Service call')}</b>
+        <span class="sc-sub">${esc(c.facility)} · ${esc(c.callId)}</span>
+        ${open(c) && s ? `<div class="sc-steps">${[1, 2, 3, 4].map(i => `<i class="${i <= s ? 'on' : ''}"></i>`).join('')}</div>` : ''}
+        <span class="sc-sub">${c.assignedName ? esc(c.assignedName) + ' · ' + esc(c.status) : 'Not assigned'}</span></button>`;
+    }
+    function render(){
+      const calls = D.calls, today = D.today;
+      const openCalls = calls.filter(open);
+      $('scStOpen').textContent = openCalls.length;
+      $('scStCrit').textContent = openCalls.filter(c => c.priority === 'Critical').length;
+      $('scStLate').textContent = openCalls.filter(late).length;
+      $('scStDone').textContent = calls.filter(c => !open(c) && String(c.doneAt).slice(0, 10) === today).length;
+      $('snCalls').textContent = openCalls.filter(c => c.priority === 'Critical').length || '';
+      const cols = [
+        ['Not assigned', calls.filter(c => c.status === 'Not assigned')],
+        ['Assigned', calls.filter(c => ['Assigned', 'Accepted'].indexOf(c.status) !== -1)],
+        ['In progress', calls.filter(c => ['On the way', 'Reached', 'Needs part', 'Revisit'].indexOf(c.status) !== -1)],
+        ['Closed (7 days)', calls.filter(c => !open(c))]];
+      $('scBoard').innerHTML = cols.map(([t, l]) => `<div class="sc-col"><h4>${t}<span class="sc-badge">${l.length}</span></h4>${l.length ? l.map(card).join('') : '<div class="sc-empty">None</div>'}</div>`).join('');
+      $('scBoard').querySelectorAll('.sc-card').forEach(b => b.onclick = () => detail(D.calls.find(c => c.callId === b.dataset.id)));
+    }
+    function dialog(html){
+      const ov = document.createElement('div'); ov.className = 'sc-ov';
+      ov.innerHTML = `<div class="sc-dlg" role="dialog" aria-modal="true">${html}</div>`;
+      document.body.appendChild(ov);
+      ov.onclick = e => { if(e.target === ov) ov.remove(); };
+      ov.querySelectorAll('.sc-cancel').forEach(b => b.onclick = () => ov.remove());
+      return ov;
+    }
+    // Suggested engineers: right team first, working now, nearest (if both locations known), fewest open calls
+    function rankEngineers(facId, eqId){
+      const eq = D.equipment.find(q => q.eqId === eqId), fac = D.facilities.find(f => f.facId === facId);
+      const teamWanted = eq && eq.ownership === 'TAZAT rental' ? 'R2-Rental' : 'C1-Calibration';
+      return D.engineers.map(e => {
+        const dist = fac && fac.lat && fac.lng && e.lat && e.lng ? km(+fac.lat, +fac.lng, +e.lat, +e.lng) : null;
+        return Object.assign({}, e, {dist, score: (e.department === teamWanted ? 0 : 1000) + (e.workingNow ? 0 : 500) + (dist == null ? 200 : dist) + e.openCalls * 30});
+      }).sort((a, b) => a.score - b.score);
+    }
+    function engineerOptions(list, chosen){
+      return '<option value="">Not assigned yet</option>' + list.map((e, i) =>
+        `<option value="${esc(e.empId)}" ${e.empId === chosen ? 'selected' : ''}>${i === 0 ? '★ ' : ''}${esc(e.name)} · ${esc(e.department.split('-')[0])} · ${e.workingNow ? 'working' : 'not in'}${e.dist != null ? ' · ' + e.dist.toFixed(1) + ' km' : ''} · ${e.openCalls} open</option>`).join('');
+    }
+    function newCall(){
+      if(!D){ alert('Still loading, please wait a moment.'); return; }
+      let pr = 'Normal';
+      const ov = dialog(`<h3>New service call</h3>
+        <form id="scForm" novalidate>
+          <label for="scFac">Facility *</label>
+          <select id="scFac"><option value="">Choose…</option>${D.facilities.map(f => `<option value="${esc(f.facId)}">${esc(f.name)} · ${esc(f.district)}</option>`).join('')}<option value="__other">Other (type the name)</option></select>
+          <input id="scFacOther" placeholder="Facility name" style="display:none;margin-top:8px" maxlength="100">
+          <label for="scEq">Equipment</label><select id="scEq"><option value="">Choose the facility first</option></select>
+          <input id="scEqOther" placeholder="Equipment (e.g. Ventilator, Mindray SV300)" style="display:none;margin-top:8px" maxlength="100">
+          <label for="scProb">Problem *</label><textarea id="scProb" maxlength="400" placeholder="What did the customer say?"></textarea>
+          <label>Priority *</label><div class="sc-pri" role="radiogroup" aria-label="Priority">${['Critical', 'High', 'Normal', 'Low'].map(p => `<button type="button" role="radio" class="${p}" data-p="${p}">${p}</button>`).join('')}</div>
+          <div class="sc-target" id="scTarget"></div>
+          <div class="sc-grid2"><div><label for="scCon">Contact</label><input id="scCon" maxlength="60"></div><div><label for="scPh">Phone</label><input id="scPh" maxlength="20" inputmode="tel"></div></div>
+          <label for="scEng">Engineer</label><select id="scEng"></select>
+          <div class="sc-btns"><button type="button" class="sc-cancel">Cancel</button><button type="submit" class="sc-save">Create call</button></div>
+        </form>`);
+      const setPr = p => { pr = p; ov.querySelectorAll('.sc-pri button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-checked', b.dataset.p === p); }); $('scTarget').textContent = TXT[p]; $('scTarget').style.color = p === 'Critical' ? '#991b1b' : '#1f2430'; };
+      ov.querySelectorAll('.sc-pri button').forEach(b => b.onclick = () => setPr(b.dataset.p));
+      setPr('Normal');
+      const refreshEng = () => { $('scEng').innerHTML = engineerOptions(rankEngineers($('scFac').value, $('scEq').value), ''); const top = $('scEng').options[1]; if(top) $('scEng').value = top.value; };
+      $('scFac').onchange = () => {
+        const id = $('scFac').value, other = id === '__other';
+        $('scFacOther').style.display = other ? '' : 'none';
+        const eqs = D.equipment.filter(q => q.facId === id);
+        $('scEq').innerHTML = (eqs.length ? '<option value="">Choose…</option>' : '') + eqs.map(q => `<option value="${esc(q.eqId)}">${esc(q.equipment)} · ${esc([q.make, q.model].filter(Boolean).join(' '))}${q.serial ? ' · SN ' + esc(q.serial) : ''}</option>`).join('') + '<option value="__other">Other / not in the register</option>';
+        $('scEqOther').style.display = eqs.length ? 'none' : '';
+        const f = D.facilities.find(x => x.facId === id);
+        const first = f && String(f.contacts || '').split('\n')[0];
+        if(first){ const ph = (first.match(/\+?\d[\d\s-]{7,}/) || [''])[0]; $('scCon').value = first.replace(ph, '').replace(/[,\s]+$/, ''); $('scPh').value = ph.trim(); }
+        refreshEng();
+      };
+      $('scEq').onchange = () => { $('scEqOther').style.display = $('scEq').value === '__other' ? '' : 'none'; refreshEng(); };
+      refreshEng();
+      $('scForm').onsubmit = async e => {
+        e.preventDefault();
+        const facId = $('scFac').value, f = D.facilities.find(x => x.facId === facId);
+        const q = D.equipment.find(x => x.eqId === $('scEq').value);
+        const req = {action:'createCall', priority: pr, problem: $('scProb').value.trim(),
+          facId: f ? facId : '', facility: f ? f.name : $('scFacOther').value.trim(),
+          eqId: q ? q.eqId : '', equipment: q ? [q.equipment, q.make, q.model, q.serial ? 'SN ' + q.serial : ''].filter(Boolean).join(' · ') : $('scEqOther').value.trim(),
+          contact: $('scCon').value.trim(), phone: $('scPh').value.trim(), empId: $('scEng').value};
+        if(!req.facility){ alert('Choose or type the facility.'); return; }
+        if(!req.problem){ alert('Describe the problem.'); return; }
+        const sb = ov.querySelector('.sc-save'); sb.disabled = true; sb.textContent = 'Saving…';
+        const r = await apiCall(req);
+        sb.disabled = false; sb.textContent = 'Create call';
+        if(!r || !r.success){ alert(err(r)); return; }
+        ov.remove(); load();
+      };
+    }
+    function detail(c){
+      if(!c) return;
+      const ov = dialog(`<h3>${esc(c.equipment || 'Service call')}</h3><p class="card-sub">${esc(c.callId)} · <span class="sc-badge ${PRI[c.priority]}">${esc(c.priority)}</span> · ${esc(c.status)}</p>
+        <dl class="sc-kv"><dt>Facility</dt><dd>${esc(c.facility)}</dd><dt>Problem</dt><dd>${esc(c.problem)}</dd>
+          <dt>Contact</dt><dd>${esc(c.contact || '—')}${c.phone ? ` · <a href="tel:${esc(c.phone.replace(/[\s-]/g, ''))}">${esc(c.phone)}</a>` : ''}</dd>
+          <dt>Logged</dt><dd>${esc(when(c.createdAt))}</dd><dt>Reach by</dt><dd>${esc(when(c.reachBy))}${c.reachedAt ? ' · reached ' + esc(when(c.reachedAt)) : ''}</dd>
+          <dt>Fix by</dt><dd>${esc(when(c.fixBy))}${c.doneAt ? ' · closed ' + esc(when(c.doneAt)) : ''}</dd>
+          ${c.acceptedAt ? `<dt>Accepted</dt><dd>${esc(when(c.acceptedAt))}</dd>` : ''}${c.onTheWayAt ? `<dt>On the way</dt><dd>${esc(when(c.onTheWayAt))}</dd>` : ''}
+          ${c.notes ? `<dt>Notes</dt><dd>${esc(c.notes)}</dd>` : ''}</dl>
+        ${open(c) ? `<label for="scRe">Engineer</label><select id="scRe">${engineerOptions(rankEngineers(c.facId, c.eqId), c.assignedTo)}</select>
+          <div class="sc-btns"><button type="button" class="sc-cancel" id="scKill">Cancel call</button><button type="button" class="sc-save" id="scReBtn">Save engineer</button></div>`
+          : '<div class="sc-btns"><button type="button" class="sc-cancel">Close</button></div>'}`);
+      if(!open(c)) return;
+      $('scReBtn').onclick = async () => {
+        if(!$('scRe').value){ alert('Choose an engineer.'); return; }
+        const r = await apiCall({action:'assignCall', callId: c.callId, empId: $('scRe').value});
+        if(!r || !r.success){ alert(err(r)); return; }
+        ov.remove(); load();
+      };
+      $('scKill').onclick = async () => {
+        const note = prompt('Why is this call cancelled?');
+        if(note === null) return;
+        const r = await apiCall({action:'cancelCall', callId: c.callId, note});
+        if(!r || !r.success){ alert(err(r)); return; }
+        ov.remove(); load();
+      };
+    }
+    $('scNewBtn').onclick = newCall;
+    const origShow = showAdminSection;
+    showAdminSection = function(s){ const r = origShow.apply(this, arguments); if(s === 'calls') load(); return r; };
+    if(currentAdminSection() === 'calls') showAdminSection('calls');
+  }
+
+  // ---------- Engineer: My service calls ----------
+  const anchor = $('wrMyCard') || $('myShiftLine') || $('empCard');
+  if(!anchor || typeof onEmployeeChange !== 'function') return;
+  const card = document.createElement('div');
+  card.className = 'card'; card.id = 'scMyCard';
+  card.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></span>My service calls</div><div id="scMyList"></div>`;
+  anchor.parentNode.insertBefore(card, anchor);
+  let who = '', seen = null;
+  function beep(){
+    try{ const a = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.35, 0.7].forEach(t => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + 0.2); }); }catch(e){}
+    try{ navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); }catch(e){}
+  }
+  async function loadMine(empId, quiet){
+    who = empId || '';
+    if(!who){ card.style.display = 'none'; seen = null; return; }
+    const r = await apiCall({action:'getMyCalls', empId: who});
+    if(who !== empId) return;
+    const calls = (r && Array.isArray(r.calls)) ? r.calls : [];
+    const ids = calls.map(c => c.callId);
+    if(seen && ids.some(id => seen.indexOf(id) === -1)){ beep(); card.classList.remove('ring'); void card.offsetWidth; card.classList.add('ring'); }
+    seen = ids;
+    if(!calls.length){ card.style.display = 'none'; return; }
+    card.style.display = 'block';
+    const next = {Assigned:['accept', 'Accept'], Accepted:['onway', "I'm on the way"], 'On the way':['reached', 'Reached']};
+    $('scMyList').innerHTML = calls.map((c, i) => `<div class="sc-my">
+      <div class="sc-row"><span class="sc-badge ${PRI[c.priority]}">${esc(c.priority)} · ${esc(c.status)}</span><span class="sc-sub" style="font-size:12px;color:${new Date(c.reachedAt ? c.fixBy : c.reachBy) < new Date() ? '#991b1b' : 'var(--muted)'}">${esc(left(c.reachedAt ? c.fixBy : c.reachBy))}</span></div>
+      <b>${esc(c.equipment || 'Service call')}</b>
+      <span style="font-size:13px">${esc(c.facility)}</span>
+      <span style="font-size:12.5px;color:var(--muted)">${esc(c.problem)}</span>
+      <div class="sc-acts">
+        ${next[c.status] ? `<button type="button" class="sc-go" data-i="${i}" data-step="${next[c.status][0]}">${next[c.status][1]}</button>` : ''}
+        ${c.status === 'Reached' ? `<button type="button" class="sc-go" data-i="${i}" data-step="done" data-res="Fixed">Fixed</button><button type="button" class="sc-alt" data-i="${i}" data-step="done" data-res="Needs part">Needs part</button><button type="button" class="sc-alt" data-i="${i}" data-step="done" data-res="Revisit">Revisit</button>` : ''}
+        ${c.phone ? `<a class="sc-alt" href="tel:${esc(c.phone.replace(/[\s-]/g, ''))}">Call ${esc(c.contact || 'contact')}</a>` : ''}
+      </div></div>`).join('');
+    $('scMyList').querySelectorAll('[data-step]').forEach(b => b.onclick = async () => {
+      const c = calls[+b.dataset.i], req = {action:'updateCall', empId: who, callId: c.callId, step: b.dataset.step};
+      if(b.dataset.res){
+        req.result = b.dataset.res;
+        if(req.result !== 'Fixed'){ const n = prompt(req.result === 'Needs part' ? 'Which part is needed?' : 'Why is a revisit needed?'); if(!n) return; req.note = n; }
+      }
+      b.disabled = true;
+      const res = await apiCall(req);
+      b.disabled = false;
+      if(!res || !res.success){ alert(err(res)); return; }
+      loadMine(who, true);
+    });
+  }
+  const prevChange = onEmployeeChange;
+  onEmployeeChange = async function(){
+    const r = await prevChange.apply(this, arguments);
+    const sel = $('empSelect'); seen = null;
+    loadMine(sel ? sel.value : '');
+    return r;
+  };
+  setInterval(() => { if(who && !document.hidden) loadMine(who, true); }, 60000);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden && who) loadMine(who, true); });
+})();
+</script>
+
 <script>
 /* ===== Security add-on =====
    The admin PIN is no longer in this page. "Unlock" sends the PIN to the server (Security.gs),
@@ -4901,6 +5201,7 @@ window.tazatTrackerInstall = function(T){
     records: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5',
     reports: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
     former: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM17 11h6',
+    calls: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
     facilities: 'M3 21h18M5 21V7l7-4 7 4v14M10 21v-5h4v5',
     work: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9'
   };
