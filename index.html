@@ -5938,6 +5938,280 @@ window.tazatTrackerInstall = function(T){
 </script>
 
 <style>
+  #exCard{display:none;}
+  .ex-bal{border-radius:16px;padding:14px 16px;margin:6px 0 10px;background:#f7f8fa;border:1px solid var(--border);}
+  .ex-bal .l{font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);}
+  .ex-bal .n{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;margin:2px 0;}
+  .ex-bal .s{font-size:13px;color:var(--muted);}
+  .ex-bal.red{background:#fdecec;border-color:#f5c2c2;} .ex-bal.red .n,.ex-bal.red .s{color:#991b1b;}
+  .ex-bal.green{background:var(--green-soft);border-color:#bfe3cc;} .ex-bal.green .n{color:#14532d;}
+  .ex-stats{display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;margin-bottom:10px;}
+  .ex-stats span{background:#f1f2f5;border-radius:999px;padding:4px 10px;}
+  .ex-alert{display:none;align-items:center;gap:10px;margin:0 0 14px;padding:11px 14px;border-radius:14px;background:#fdecec;border:1px solid #f5c2c2;color:#991b1b;font-size:13.5px;cursor:pointer;}
+  .ex-alert i{width:9px;height:9px;border-radius:50%;background:#dc2626;flex:0 0 auto;}
+  .ex-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border);flex-wrap:wrap;font-size:13px;}
+  .ex-item:first-child{border-top:0;}
+  .ex-item .m{flex:1 1 180px;min-width:0;}
+  .ex-item b{display:block;font-size:13.5px;}
+  .ex-item span.c{color:var(--muted);font-size:12px;}
+  .ex-item a,.ex-item .lnk{font-weight:700;text-decoration:none;font-size:12.5px;background:none;border:0;color:var(--maroon);padding:0;width:auto;margin:0;cursor:pointer;}
+  .ex-amt{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .ex-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 14px;}
+  @media (max-width:600px){.ex-tiles{grid-template-columns:1fr;}}
+  .ex-tile{border:1px solid var(--border);border-radius:16px;padding:12px 14px;}
+  .ex-tile .l{font-size:12px;color:var(--muted);font-weight:700;}
+  .ex-tile .n{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;}
+  .ex-tile.red .n{color:#b91c1c;}
+  .ex-h{margin:18px 0 6px;font-size:14px;font-weight:800;}
+  .ex-act{display:flex;gap:6px;flex-wrap:wrap;}
+  .ex-act button{width:auto;margin:0;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:700;}
+  .ex-ok{background:var(--maroon);color:#fff;border:0;}
+  .ex-plain{background:#fff;color:var(--text);border:1px solid var(--border);}
+  .ex-no{background:#fff;color:#c0392b;border:1px solid #f1c7c2;}
+  .ex-tbl{overflow-x:auto;}
+  .ex-tbl table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px;}
+  .ex-tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--muted);text-align:left;padding:8px 6px;border-bottom:1px solid var(--border);}
+  .ex-tbl td{padding:9px 6px;border-bottom:1px solid var(--border);vertical-align:middle;}
+  .ex-tbl td.r,.ex-tbl th.r{text-align:right;font-variant-numeric:tabular-nums;}
+  .ex-form label{margin-top:8px;}
+  .ex-photo{display:flex;align-items:center;gap:10px;margin-top:6px;}
+  .ex-photo img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--border);}
+</style>
+<script>
+/* ===== Expenses (Expenses.gs) =====
+   Staff (Check-in): "My expenses" card - advance balance, due date / OUTSTANDING, add expense with bill photo,
+   status of each claim. Red reminder at the top while something is outstanding.
+   Admin > Expenses: give advance, approve / change amount / reject claims, cash returned, mark paid with salary,
+   download the claim period (26th-25th) as CSV. */
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const err = r => (r && (r.message || r.error)) || 'Could not save. Check the internet.';
+  const inr = n => '₹ ' + Number(n || 0).toLocaleString('en-IN', {maximumFractionDigits: 2});
+  const dmy = k => { if(!k) return ''; const d = new Date(String(k).slice(0, 10) + 'T12:00:00'); return d.toLocaleDateString('en-IN', {day:'numeric', month:'short'}); };
+  const badge = s => `<span class="ct-badge ${s === 'Approved' ? 'green' : s === 'Rejected' ? 'red' : 'warn'}">${esc(s === 'Waiting' ? 'Waiting' : s)}</span>`;
+  const amtOf = x => x.status === 'Approved' && x.approvedAmount != null ? x.approvedAmount : x.amount;
+  function overlay(title, html){
+    const ov = document.createElement('div'); ov.className = 'ct-ov';
+    ov.innerHTML = `<div class="ct-wrap"><div class="ct-top"><h3>${esc(title)}</h3><button type="button" class="ct-alt" data-x>Close</button></div><div class="ct-body">${html}</div></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('[data-x]').onclick = () => ov.remove();
+    return ov;
+  }
+  // phone photo -> smaller JPEG (max 1600 px) as base64
+  function shrink(file){
+    return new Promise((ok, fail) => {
+      const rd = new FileReader();
+      rd.onload = () => { const img = new Image(); img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        ok(cv.toDataURL('image/jpeg', 0.72).split(',')[1]);
+      }; img.onerror = () => fail(new Error('Could not read the photo')); img.src = rd.result; };
+      rd.onerror = () => fail(new Error('Could not read the photo')); rd.readAsDataURL(file);
+    });
+  }
+
+  // ---------- staff side ----------
+  const panel = $('punchPanel');
+  let me = null;
+  if(panel && typeof onEmployeeChange === 'function'){
+    const alertBox = document.createElement('div'); alertBox.className = 'ex-alert'; alertBox.id = 'exAlert'; alertBox.setAttribute('role', 'alert');
+    const emp = $('empCard'); if(emp) emp.parentNode.insertBefore(alertBox, emp.nextSibling);
+    const card = document.createElement('div'); card.className = 'card'; card.id = 'exCard';
+    card.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg></span>My expenses</div>
+      <div class="ex-bal" id="exBal"></div><div class="ex-stats" id="exStats"></div>
+      <div class="ct-btns"><button type="button" class="ct-go" id="exAdd">+ Add expense</button></div>
+      <div id="exList" style="margin-top:8px"></div>`;
+    const anchor = $('ctCard') || $('tkMyCard') || $('scMyCard');
+    if(anchor) anchor.parentNode.insertBefore(card, anchor.nextSibling); else panel.appendChild(card);
+    $('exAdd').onclick = addExpense;
+    alertBox.onclick = () => card.scrollIntoView({behavior:'smooth', block:'start'});
+    const prev = onEmployeeChange;
+    onEmployeeChange = async function(){ const r = await prev.apply(this, arguments); loadMine(); return r; };
+    document.addEventListener('visibilitychange', () => { if(!document.hidden) loadMine(); });
+    loadMine();
+  }
+
+  async function loadMine(){
+    const card = $('exCard'); if(!card) return;
+    const id = ($('empSelect') || {}).value;
+    if(!id){ card.style.display = 'none'; $('exAlert').style.display = 'none'; me = null; return; }
+    const r = await apiCall({action:'getMyExpenses', empId: id});
+    if(($('empSelect') || {}).value !== id) return;
+    if(!r || !r.success){ card.style.display = 'none'; $('exAlert').style.display = 'none'; return; }
+    me = r; card.style.display = 'block';
+    const s = r.summary, bal = $('exBal');
+    if(s.outstanding > 0){
+      bal.className = 'ex-bal red';
+      bal.innerHTML = `<div class="l">Outstanding</div><div class="n">${inr(s.outstanding)}</div><div class="s">Was due ${dmy(s.dueBy)} (${s.overdueDays} day${s.overdueDays === 1 ? '' : 's'} late). Add your bills or return the cash to the admin.</div>`;
+      $('exAlert').innerHTML = `<i></i><span><b>Expenses outstanding: ${inr(s.outstanding)}.</b> Add your bills today.</span>`; $('exAlert').style.display = 'flex';
+    } else {
+      $('exAlert').style.display = 'none';
+      if(s.balance > 0){
+        bal.className = 'ex-bal';
+        bal.innerHTML = `<div class="l">Advance balance</div><div class="n">${inr(s.balance)}</div><div class="s">Add your bills by <b>${dmy(s.dueBy)}</b>. Left-over money moves to your next advance.</div>`;
+      } else if(s.toPay > 0){
+        bal.className = 'ex-bal green';
+        bal.innerHTML = `<div class="l">You will get with salary</div><div class="n">${inr(s.toPay)}</div><div class="s">Approved expenses paid from your own money.</div>`;
+      } else {
+        bal.className = 'ex-bal';
+        bal.innerHTML = `<div class="l">Advance balance</div><div class="n">${inr(0)}</div><div class="s">Nothing to account for. Spent your own money? Add it below.</div>`;
+      }
+    }
+    $('exStats').innerHTML = `<span>Waiting: <b>${inr(s.waiting)}</b> (${s.waitingCount})</span><span>Approved ${esc(r.period.label)}: <b>${inr(r.periodApproved)}</b></span>`;
+    $('exList').innerHTML = r.items.length ? r.items.slice(0, 8).map(x => `<div class="ex-item"><div class="m"><b>${esc(x.type)}${x.note ? ' · ' + esc(x.note) : ''}</b><span class="c">${dmy(x.date)}${x.status === 'Rejected' || (x.reason && x.status === 'Approved') ? ' · ' + esc(x.reason) : ''}</span></div>
+        <span class="ex-amt">${inr(amtOf(x))}</span>${badge(x.status)}${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">Bill</a>` : ''}${x.status === 'Waiting' ? `<button type="button" class="lnk" data-del="${esc(x.expId)}">Remove</button>` : ''}</div>`).join('')
+      : '<div class="sc-empty">No expenses yet.</div>';
+    $('exList').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if(!confirm('Remove this expense?')) return;
+      const d = await apiCall({action:'deleteExpense', empId: id, expId: b.dataset.del});
+      if(!d || !d.success){ alert(err(d)); return; } loadMine();
+    });
+  }
+
+  function addExpense(){
+    const id = ($('empSelect') || {}).value; if(!id || !me){ alert('Choose your name first.'); return; }
+    const name = ((typeof roster !== 'undefined' ? roster : []).find(e => e.id === id) || {}).name || '';
+    const ov = overlay('Add expense', `<div class="ct-sec ex-form">
+      <div class="ct-g2"><div><label for="exDate">Date</label><input type="date" id="exDate" value="${esc(me.today)}" max="${esc(me.today)}"></div>
+        <div><label for="exType">Type</label><select id="exType"><option value="">Choose…</option>${me.types.map(t => `<option>${esc(t)}</option>`).join('')}</select></div></div>
+      <div class="ct-g2"><div><label for="exAmt">Amount (₹)</label><input id="exAmt" inputmode="decimal" placeholder="e.g. 450"></div>
+        <div><label for="exNote">What was it for?</label><input id="exNote" maxlength="200" placeholder="e.g. Bike petrol, Madurai GH visit"></div></div>
+      <label for="exBill">Photo of the bill <span id="exBillReq" style="color:var(--muted);font-weight:400">(needed above ₹${me.billAbove})</span></label>
+      <input type="file" id="exBill" accept="image/*" capture="environment">
+      <div class="ex-photo" id="exPrev"></div>
+      <div class="ct-btns" style="margin-top:14px"><button type="button" class="ct-go" id="exSave">Save expense</button></div></div>`);
+    let photo = null;
+    $('exBill').onchange = () => { photo = $('exBill').files[0] || null; $('exPrev').innerHTML = photo ? `<img alt="Bill photo" src="${URL.createObjectURL(photo)}"><span>${esc(photo.name)}</span>` : ''; };
+    $('exSave').onclick = async () => {
+      const amount = parseFloat(String($('exAmt').value).replace(/[^\d.]/g, ''));
+      const type = $('exType').value, note = $('exNote').value.trim();
+      if(!type){ alert('Choose the expense type.'); return; }
+      if(!(amount > 0)){ alert('Enter the amount.'); return; }
+      if(amount > me.billAbove && !photo){ alert(`Add a photo of the bill (needed above ₹${me.billAbove}).`); return; }
+      if(type === 'Other' && !note){ alert('Write what the expense was for.'); return; }
+      const btn = $('exSave'); btn.disabled = true;
+      let billUrl = '';
+      try{
+        if(photo){
+          btn.textContent = 'Uploading bill…';
+          const up = await apiPost({action:'uploadVisitPhoto', empId: id, empName: name, hospitalName: `Bill ${type.replace(/\W+/g, ' ')} Rs ${amount}`, base64Data: await shrink(photo), mimeType:'image/jpeg'});
+          if(!up || !up.success || !up.url) throw new Error(err(up));
+          billUrl = up.url;
+        }
+        btn.textContent = 'Saving…';
+        const r = await apiCall({action:'addExpense', empId: id, date: $('exDate').value, type, amount: String(amount), note, billUrl});
+        if(!r || !r.success) throw new Error(err(r));
+        ov.remove(); loadMine();
+      }catch(e){ alert(e.message || 'Could not save. Check the internet.'); btn.disabled = false; btn.textContent = 'Save expense'; }
+    };
+  }
+
+  // ---------- Admin > Expenses ----------
+  const bar = $('adminSubnav'), team = document.querySelector('[data-admin-section="team"]');
+  if(!bar || !team) return;
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'subnav-btn'; btn.setAttribute('data-sec', 'expenses');
+  btn.innerHTML = 'Expenses<span class="subnav-count" id="snExp"></span>';
+  btn.onclick = () => showAdminSection('expenses');
+  const after = bar.querySelector('[data-sec="certs"]') || bar.querySelector('[data-sec="team"]');
+  after.parentNode.insertBefore(btn, after.nextSibling);
+  const sec = document.createElement('section');
+  sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'expenses');
+  sec.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg></span>Expenses</div>
+    <p class="card-sub" id="exPer">Advances, bills and what to pay with salary.</p>
+    <div class="ct-btns"><button type="button" class="ct-go" id="exGive">Give advance</button><button type="button" class="ct-alt" id="exCsv">Download this period</button></div>
+    <div class="ex-tiles"><div class="ex-tile red"><div class="l">Outstanding</div><div class="n" id="exTOut">–</div><div class="l" id="exTOutS"></div></div>
+      <div class="ex-tile"><div class="l">Waiting for approval</div><div class="n" id="exTWait">–</div><div class="l" id="exTWaitS"></div></div>
+      <div class="ex-tile"><div class="l">Pay with salary</div><div class="n" id="exTPay">–</div><div class="l">approved, more than advances</div></div></div>
+    <div class="ex-h">Waiting for approval</div><div id="exWait"><div class="loading">Loading…</div></div>
+    <div class="ex-h">Employees</div><div class="ex-tbl" id="exPeople"></div>
+    <div class="ex-h">History</div><div id="exHist"></div>`;
+  team.parentNode.insertBefore(sec, team.nextSibling);
+  let D = null;
+
+  async function load(){
+    const r = await apiCall({action:'getExpensesAdmin'});
+    if(!r || !r.success){ $('exWait').innerHTML = '<div class="sc-empty">Could not load. Check the internet and that the latest Expenses.gs is deployed.</div>'; return; }
+    D = r; window.tzExpenses = r;
+    const t = r.totals;
+    $('exPer').textContent = `Claim period ${dmy(r.period.from)} – ${dmy(r.period.to)} (${r.period.label}). Summary e-mail goes out on the 26th.`;
+    $('exTOut').textContent = inr(t.outstanding); $('exTOutS').textContent = t.outstandingPeople ? `${t.outstandingPeople} ${t.outstandingPeople === 1 ? 'person' : 'people'} · more than 4 days` : 'none';
+    $('exTWait').textContent = inr(t.waiting); $('exTWaitS').textContent = `${t.waitingCount} claim${t.waitingCount === 1 ? '' : 's'}`;
+    $('exTPay').textContent = inr(t.toPay);
+    $('snExp').textContent = t.waitingCount || '';
+    $('exWait').innerHTML = r.waiting.length ? r.waiting.map(x => `<div class="ex-item"><div class="m"><b>${esc(x.empName)} · ${esc(x.type)}</b><span class="c">${dmy(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</span></div>
+        <span class="ex-amt">${inr(x.amount)}</span>${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">View bill</a>` : '<span class="c">no bill</span>'}
+        <span class="ex-act"><button type="button" class="ex-ok" data-ok="${esc(x.expId)}">Approve</button><button type="button" class="ex-plain" data-cut="${esc(x.expId)}">Change amount</button><button type="button" class="ex-no" data-no="${esc(x.expId)}">Reject</button></span></div>`).join('')
+      : '<div class="sc-empty">Nothing waiting.</div>';
+    const ppl = r.people.slice().sort((a, b) => b.outstanding - a.outstanding || b.toPay - a.toPay || a.empName.localeCompare(b.empName));
+    $('exPeople').innerHTML = ppl.length ? `<table><thead><tr><th>Employee</th><th class="r">Given</th><th class="r">Spent</th><th class="r">Balance</th><th>Status</th><th></th></tr></thead><tbody>${ppl.map(s => {
+        const st = s.outstanding ? `<span class="ct-badge red">Outstanding · ${s.overdueDays}d late</span>` : s.balance > 0 ? `<span class="ct-badge warn">Due ${dmy(s.dueBy)}</span>` : s.toPay ? `<span class="ct-badge green">Pay ${inr(s.toPay)} with salary</span>` : '<span class="ct-badge">Settled</span>';
+        return `<tr><td><b>${esc(s.empName)}</b><br><span class="c" style="font-size:12px;color:var(--muted)">${esc(s.empId)}</span></td><td class="r">${inr(s.given)}</td><td class="r">${inr(s.claimed)}</td><td class="r"><b>${inr(s.balance)}</b></td><td>${st}</td>
+          <td><span class="ex-act"><button type="button" class="ex-plain" data-adv="${esc(s.empId)}">Advance</button>${s.balance > 0 ? `<button type="button" class="ex-plain" data-ret="${esc(s.empId)}">Cash returned</button>` : ''}${s.toPay ? `<button type="button" class="ex-ok" data-paid="${esc(s.empId)}">Mark paid</button>` : ''}</span></td></tr>`;
+      }).join('')}</tbody></table>` : '<div class="sc-empty">No advances or expenses yet. Use "Give advance" to start.</div>';
+    const hist = r.recent.map(x => ({w: x.createdAt || x.date, h: `<div class="ex-item"><div class="m"><b>${esc(x.empName)} · ${esc(x.type)}</b><span class="c">${dmy(x.date)}${x.note ? ' · ' + esc(x.note) : ''}${x.reason ? ' · ' + esc(x.reason) : ''}</span></div><span class="ex-amt">${inr(amtOf(x))}</span>${badge(x.status)}${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">Bill</a>` : ''}</div>`}))
+      .concat(r.ledger.map(l => ({w: l.date, h: `<div class="ex-item"><div class="m"><b>${esc(l.empName)} · ${l.kind === 'Advance' ? 'Advance given' : l.kind === 'Paid' ? 'Paid with salary' : 'Cash returned'}</b><span class="c">${dmy(l.date)}${l.note ? ' · ' + esc(l.note) : ''}${l.dueBy ? ' · due ' + dmy(l.dueBy) : ''}</span></div><span class="ex-amt">${inr(l.amount)}</span></div>`})))
+      .sort((a, b) => String(b.w).localeCompare(String(a.w))).slice(0, 30);
+    $('exHist').innerHTML = hist.length ? hist.map(h => h.h).join('') : '<div class="sc-empty">Nothing yet.</div>';
+    sec.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => decide(b.dataset.ok, 'Approved'));
+    sec.querySelectorAll('[data-cut]').forEach(b => b.onclick = () => {
+      const x = D.waiting.find(w => w.expId === b.dataset.cut);
+      const a = prompt(`Approve how much? (claimed ${inr(x.amount)})`, x.amount); if(a === null) return;
+      const reason = prompt('Reason for the employee (e.g. fuel limit ₹1000):', ''); if(reason === null) return;
+      decide(x.expId, 'Approved', a, reason);
+    });
+    sec.querySelectorAll('[data-no]').forEach(b => b.onclick = () => { const reason = prompt('Reason for rejecting (the employee sees this):', ''); if(reason) decide(b.dataset.no, 'Rejected', '', reason); });
+    sec.querySelectorAll('[data-adv]').forEach(b => b.onclick = () => money('giveAdvance', b.dataset.adv));
+    sec.querySelectorAll('[data-ret]').forEach(b => b.onclick = () => money('recordReturn', b.dataset.ret));
+    sec.querySelectorAll('[data-paid]').forEach(b => b.onclick = () => money('markExpensePaid', b.dataset.paid));
+  }
+  async function decide(expId, decision, amount, reason){
+    const r = await apiCall({action:'decideExpense', expId, decision, amount: amount == null ? '' : String(amount), reason: reason || ''});
+    if(!r || !r.success){ alert(err(r)); return; } load();
+  }
+  function money(action, empId){
+    const s = D && D.people.find(p => p.empId === empId) || {};
+    const names = (typeof roster !== 'undefined' ? roster : []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    const title = action === 'giveAdvance' ? 'Give advance' : action === 'recordReturn' ? 'Cash returned' : 'Mark paid with salary';
+    const def = action === 'recordReturn' ? s.balance : action === 'markExpensePaid' ? s.toPay : '';
+    const ov = overlay(title, `<div class="ct-sec ex-form">
+      <label for="exWho">Employee</label><select id="exWho"><option value="">Choose…</option>${names.map(e => `<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.id)})</option>`).join('')}</select>
+      <div class="ct-g2"><div><label for="exM">Amount (₹)</label><input id="exM" inputmode="decimal" value="${esc(def || '')}"></div>
+        <div><label for="exMN">Note</label><input id="exMN" maxlength="120" placeholder="${action === 'giveAdvance' ? 'e.g. Madurai visit' : action === 'markExpensePaid' ? 'Paid with salary – ' + esc(D ? D.period.label : '') : 'optional'}"></div></div>
+      ${action === 'giveAdvance' ? '<div class="ct-note">The employee must add bills within 4 days. Any left-over balance moves into this advance.</div>' : ''}
+      <div class="ct-btns" style="margin-top:14px"><button type="button" class="ct-go" id="exMSave">Save</button></div></div>`);
+    if(empId) $('exWho').value = empId;
+    $('exMSave').onclick = async () => {
+      if(!$('exWho').value){ alert('Choose the employee.'); return; }
+      $('exMSave').disabled = true;
+      const r = await apiCall({action, empId: $('exWho').value, amount: $('exM').value.replace(/[^\d.]/g, ''), note: $('exMN').value.trim()});
+      $('exMSave').disabled = false;
+      if(!r || !r.success){ alert(err(r)); return; }
+      ov.remove(); load();
+    };
+  }
+  $('exGive').onclick = () => money('giveAdvance', '');
+  $('exCsv').onclick = () => {
+    if(!D) return;
+    const inPer = x => x.date >= D.period.from && x.date <= D.period.to;
+    const rows = [['Employee', 'EmpID', 'Date', 'Type', 'Note', 'Claimed', 'Approved', 'Status', 'Reason', 'Bill']]
+      .concat(D.waiting.concat(D.recent).filter(inPer).map(x => [x.empName, x.empId, x.date, x.type, x.note, x.amount, x.status === 'Approved' ? amtOf(x) : '', x.status, x.reason, x.billUrl]))
+      .concat([[], ['Employee', 'EmpID', 'Given', 'Spent', 'Balance', 'Outstanding', 'Pay with salary']])
+      .concat(D.people.map(s => [s.empName, s.empId, s.given, s.claimed, s.balance, s.outstanding, s.toPay]));
+    const csv = rows.map(r => r.map(v => { v = String(v == null ? '' : v); if(/^[=+\-@]/.test(v) && isNaN(+v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], {type:'text/csv'}));
+    a.download = `TAZAT expenses ${D.period.label}.csv`; a.click();
+  };
+  window.tzExpensesOpen = action => { showAdminSection('expenses'); if(action === 'give') setTimeout(() => money('giveAdvance', ''), 200); };
+  const origShow = showAdminSection;
+  showAdminSection = function(s){ const r = origShow.apply(this, arguments); if(s === 'expenses') load(); return r; };
+  if(currentAdminSection() === 'expenses') showAdminSection('expenses');
+})();
+</script>
+
+<style>
   #dvCard{display:none;}
   #dvCard .dv-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;}
   #dvCard select{flex:1 1 200px;margin:0;}
@@ -6358,13 +6632,16 @@ window.tazatTrackerInstall = function(T){
         <svg role="img" id="dbGauge" width="240" height="132" viewBox="0 0 240 132" style="margin-top:16px;max-width:100%"></svg>
         <div class="db-num" style="margin-top:-56px" id="dbPct">–</div><div class="db-cap" id="dbPctSub" style="margin-bottom:8px">&nbsp;</div>
         <div class="db-legend" style="justify-content:center"><span><i class="db-sw" style="background:var(--maroon)"></i>Done</span><span><i class="db-sw" style="background:#eef0f4;border:1px solid #e6e8ee"></i>Still due</span></div></div>
-      <div class="db-card deep"><div class="db-head"><h3>Your records are safe</h3><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#efd9dd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></div>
-        <div class="db-num" style="font-size:32px">02:00 AM</div>
-        <div class="db-cap" style="line-height:1.6">Nightly backup to Google Drive · 30 copies kept<br><span id="dbRecCount">Nothing is ever deleted</span></div>
-        <div style="display:flex;gap:8px;margin-top:auto"><button type="button" class="db-btn white" data-go="records">Search records</button><button type="button" class="db-btn ghost" data-go="reports">Reports</button></div></div>
+      <div class="db-card deep"><div class="db-head"><h3>Expenses</h3><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#efd9dd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg></div>
+        <div class="db-cap" style="color:#efd9dd;font-weight:700">Outstanding</div>
+        <div class="db-num" style="font-size:32px" id="dbExOut">–</div>
+        <div class="db-cap" style="line-height:1.6" id="dbExSub">&nbsp;</div>
+        <div style="display:flex;gap:8px;margin-top:auto"><button type="button" class="db-btn white" id="dbExReview">Review</button><button type="button" class="db-btn ghost" id="dbExGive">Give advance</button></div></div>
     </div>`;
   bar.parentNode.insertBefore(sec, team);
   sec.querySelectorAll('[data-go]').forEach(b => b.onclick = go(b.dataset.go));
+  $('dbExReview').onclick = () => window.tzExpensesOpen ? tzExpensesOpen() : showAdminSection('expenses');
+  $('dbExGive').onclick = () => window.tzExpensesOpen ? tzExpensesOpen('give') : showAdminSection('expenses');
   $('dbNewCall2').onclick = () => $('dbNewCall') && $('dbNewCall').click();
 
   // ---- data ----
@@ -6379,9 +6656,9 @@ window.tazatTrackerInstall = function(T){
     const mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
     const week = Array.from({length: 6}, (_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return d; });
     const safe = p => p.then(r => r, () => null);
-    const [calls, docs, wr, fac, devs, ...days] = await Promise.all([
+    const [calls, docs, wr, fac, devs, exp, ...days] = await Promise.all([
       safe(apiCall({action:'getCalls'})), safe(apiCall({action:'getDocsAdmin'})), safe(apiCall({action:'getWorkReview'})),
-      safe(apiCall({action:'getFacilities'})), safe(apiCall({action:'getDevices'})),
+      safe(apiCall({action:'getFacilities'})), safe(apiCall({action:'getDevices'})), safe(apiCall({action:'getExpensesAdmin'})),
       ...week.map(d => dayKey(d) <= today ? safe(apiCall({action:'getHoursDay', date: dayKey(d)})) : Promise.resolve(null))
     ]);
     busy = false;
@@ -6410,8 +6687,9 @@ window.tazatTrackerInstall = function(T){
     const wA = wr && wr.approvals ? wr.approvals.length : 0;
     const lA = (typeof lvAllRequests !== 'undefined') ? lvAllRequests.filter(r => r.status === 'Pending').length : 0;
     const dA = devs && devs.devices ? devs.devices.filter(d => d.status === 'Pending').length : 0;
-    $('dbAppr').textContent = wA + lA + dA;
-    $('dbApprSub').innerHTML = (wA + lA + dA) ? `<span class="db-badge warn">${wA} work · ${lA} leave${dA ? ' · ' + dA + ' phone' : ''}</span>` : '<span class="db-badge green">Nothing waiting</span>';
+    const eA = exp && exp.success ? exp.totals.waitingCount : 0;
+    $('dbAppr').textContent = wA + lA + dA + eA;
+    $('dbApprSub').innerHTML = (wA + lA + dA + eA) ? `<span class="db-badge warn">${wA} work · ${lA} leave${eA ? ' · ' + eA + ' expense' : ''}${dA ? ' · ' + dA + ' phone' : ''}</span>` : '<span class="db-badge green">Nothing waiting</span>';
 
     // Invoices
     const unpaid = docs && docs.invoices ? docs.invoices.filter(v => v.status !== 'Paid') : [];
@@ -6447,13 +6725,17 @@ window.tazatTrackerInstall = function(T){
     const facName = id => ((fac && fac.facilities || []).find(f => f.facId === id) || {}).name || '';
     $('dbSideN').textContent = due30.length;
     $('dbSideS').innerHTML = due30.length ? `${facN} facilit${facN === 1 ? 'y' : 'ies'} · ${due30.filter(q => q.nextCal <= week7).length} due this week<br>${esc(facName(first.facId))} first, ${esc(new Date(first.nextCal).toLocaleDateString('en-IN', {day:'numeric', month:'short'}))}` : 'Nothing due in the next 30 days';
-    $('dbRecCount').textContent = `${eq.length} machines · ${(fac && fac.facilities || []).length} facilities · nothing is ever deleted`;
+    // Expenses card
+    const ex = exp && exp.success ? exp.totals : null;
+    $('dbExOut').textContent = ex ? inr(ex.outstanding) : '–';
+    $('dbExSub').innerHTML = ex ? `${ex.outstandingPeople ? ex.outstandingPeople + (ex.outstandingPeople === 1 ? ' person' : ' people') + ' · more than 4 days<br>' : 'Nobody is late<br>'}${ex.waitingCount} waiting · ${inr(ex.waiting)}<br>To pay with salary · ${inr(ex.toPay)}` : 'Expenses not set up yet';
 
     // Needs attention
     const c0 = crit[0] || over[0];
     $('dbTop').innerHTML = c0 ? `<div style="font-size:17px;font-weight:800;color:var(--maroon)">${esc(c0.priority)} call · ${esc(c0.facility)}</div><div class="db-cap">${esc(c0.problem || c0.equipment)} · ${esc(c0.assignedName || 'not assigned')} · ${esc(c0.status)}</div>` : '';
     const alerts = [];
     if(over.length) alerts.push(['red', ICON.warn, `${over.length} service call${over.length > 1 ? 's' : ''} past target time`, 'calls']);
+    if(exp && exp.success && exp.totals.outstandingPeople) alerts.push(['red', ICON.warn, `Expenses outstanding: ${inr(exp.totals.outstanding)} (${exp.totals.outstandingPeople})`, 'expenses']);
     const absent = td && td.rows ? td.rows.filter(r => r.status === 'Absent') : [];
     if(absent.length) alerts.push(['red', ICON.warn, `${absent.length} not punched in: ${absent.slice(0, 3).map(r => r.empName.split(' ')[0]).join(', ')}${absent.length > 3 ? '…' : ''}`, 'hours']);
     if(due30.length) alerts.push(['warn', ICON.clock, `${due30.length} calibration${due30.length > 1 ? 's' : ''} due in 30 days`, 'facilities']);
@@ -6589,7 +6871,7 @@ window.tazatTrackerInstall = function(T){
   function order(){
     const emp = $("empCard"); if(!emp) return;
     let at = emp;
-    [banner, title, card, $("myShiftLine"), $("dvCard"), att].forEach(n => { if(n && n.parentNode === panel){ panel.insertBefore(n, at.nextSibling); at = n; } });
+    [banner, $("exAlert"), title, card, $("myShiftLine"), $("dvCard"), att].forEach(n => { if(n && n.parentNode === panel){ panel.insertBefore(n, at.nextSibling); at = n; } });
   }
   order();
 
@@ -6703,6 +6985,7 @@ window.tazatTrackerInstall = function(T){
     reports: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
     former: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM17 11h6',
     certs: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 14l2 2 4-4',
+    expenses: 'M4 6h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM2 10h20M6 15h4',
     access: 'M6 11h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 8 0v4',
     phones: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
     tasks: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
