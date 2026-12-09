@@ -7029,5 +7029,188 @@ window.tazatTrackerInstall = function(T){
 })();
 </script>
 
+<style>
+  #dashPanel{display:none;}
+  .sd-empty{text-align:center;padding:28px 18px;}
+  .sd-empty b{display:block;font-size:16px;margin-bottom:6px;}
+  .sd-empty span{color:var(--muted);font-size:13.5px;}
+  .sd-empty button{width:auto;margin:14px auto 0;padding:10px 20px;border-radius:999px;font-weight:700;background:var(--maroon);color:#fff;border:0;}
+  #tabDash{position:relative;}
+  #tabDash .sd-dot{display:none;position:absolute;top:5px;right:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:#dc2626;border:2px solid #fff;}
+  #tabDash.alert .sd-dot{display:block;}
+  @media (min-width:900px){ #tabDash .sd-dot{top:6px;right:10px;} }
+</style>
+<script>
+/* ===== Staff Dashboard tab =====
+   Check-in keeps only what is needed to punch: name card, "Punched in" pill, Link this phone,
+   Mark attendance (with the punch-out form and the location check-in prompt).
+   Everything else for the employee (today's work, calls, tasks, certificates, expenses,
+   pending work, hospital visits, activity, leave) moves to the new Dashboard tab
+   between Check-in and Feed. Cards keep their own logic; only their place changes. */
+(function(){
+  const $ = id => document.getElementById(id);
+  const nav = document.querySelector('nav.tabs'), page = document.querySelector('main.page'), punch = $('punchPanel');
+  if(!nav || !page || !punch) return;
+
+  // what stays on Check-in
+  const attIn = $('empSelect') || $('mobileFlow');
+  const att = attIn ? attIn.closest('#punchPanel > *') : null;     // the Mark attendance card
+  const KEEP = new Set(['empCard', 'workingBanner', 'dvCard', 'dvOk', 'checkInReminder', 'checkInBtn', 'outDetails']);
+  const keep = el => el === att || KEEP.has(el.id) || el.tagName === 'SCRIPT' || el.tagName === 'STYLE';
+
+  // tab
+  const tab = document.createElement('div');
+  tab.className = 'tab'; tab.id = 'tabDash';
+  tab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h8V3H3zM13 21h8v-8h-8zM13 3v6h8V3zM3 21h8v-4H3z"/></svg><span>Dashboard</span><i class="sd-dot"></i>';
+  tab.onclick = () => switchTab('dash');
+  nav.insertBefore(tab, $('tabFeed') || $('tabAdmin'));
+
+  // panel
+  const panel = document.createElement('div'); panel.className = 'panel'; panel.id = 'dashPanel';
+  const empty = document.createElement('div'); empty.className = 'card sd-empty'; empty.id = 'sdEmpty';
+  empty.innerHTML = '<b>Your day</b><span>Choose your name on Check-in (or scan your ID card) to see your work, calls, tasks, expenses and leave.</span><button type="button" id="sdGo">Go to Check-in</button>';
+  panel.appendChild(empty);
+  punch.parentNode.insertBefore(panel, punch.nextSibling);
+  $('sdGo').onclick = () => switchTab('punch');
+
+  function move(){ Array.from(punch.children).forEach(el => { if(!keep(el)) panel.appendChild(el); }); }
+  move();
+  new MutationObserver(move).observe(punch, {childList: true});   // cards added later also go to Dashboard
+
+  // empty message when nobody is chosen
+  const who = () => (($('empSelect') || {}).value) || ($('empCard') && $('empCard').classList.contains('show') ? ($('empCardId').textContent || '').trim() : '');
+  function sync(){
+    empty.style.display = who() ? 'none' : 'block';
+    const al = $('exAlert');
+    tab.classList.toggle('alert', !!al && getComputedStyle(al).display !== 'none');   // red dot: expenses outstanding
+  }
+  new MutationObserver(sync).observe(punch, {attributes: true, subtree: true, attributeFilter: ['class', 'style']});
+  new MutationObserver(sync).observe(panel, {attributes: true, subtree: true, attributeFilter: ['style']});
+  sync();
+
+  // switching
+  const prevSwitch = switchTab;
+  switchTab = function(t){
+    tab.classList.toggle('active', t === 'dash');
+    if(t === 'dash'){
+      ['tabPunch', 'tabFeed', 'tabAdmin'].forEach(id => $(id) && $(id).classList.remove('active'));
+      ['punchPanel', 'adminPanel', 'feedPanel'].forEach(id => { if($(id)) $(id).style.display = 'none'; });
+      panel.style.display = 'block';
+      if(typeof stopAdminPolling === 'function') stopAdminPolling();
+      sync(); window.scrollTo(0, 0);
+      if(typeof tzPhoneRefresh === 'function') tzPhoneRefresh();
+      return;
+    }
+    panel.style.display = 'none';
+    return prevSwitch.apply(this, arguments);
+  };
+  window.tzShowDashboard = () => switchTab('dash');
+})();
+</script>
+
+<script>
+/* ===== Speed (Speed.gs) =====
+   Loaded LAST, so it sits in front of every other part of the page.
+   1) Read-only questions asked at the same moment go to Google together in one "batch" request
+      (each Google request costs 1-3 s of start-up time).
+   2) The same question asked twice within a few seconds gets the same answer (no second trip).
+      Any change (punch, save, approve...) clears these answers at once.
+   3) When a name is chosen or an ID card is scanned, everything that person's screen needs is
+      asked for in one go, before the screen asks for it piece by piece.
+   4) The team list is kept on the phone: the name list shows at once and is refreshed quietly.
+   If the server is older (no Speed.gs yet), the page simply asks one question at a time as before. */
+(function(){
+  const READ = /^(get[A-Z]\w*|deviceStatus|hasPin)$/;
+  const QUIET_WRITES = {logPing: 1};          // location pings change nothing the screens show
+  const KEEP_MS = 8000, WAIT_MS = 30, PER_BATCH = 6;
+  const NEED_EMP = {getLog: 1, getLatestPings: 1};   // the security part adds the employee for these: send them alone
+  const inner = apiCall, innerPost = apiPost;
+  const answers = new Map();
+  let queue = [], timer = null, batchOff = false, rosterDirty = false;
+
+  const empNow = () => (document.getElementById('empSelect') || {}).value || '';
+  const keyOf = p => JSON.stringify(Object.keys(p).sort().map(k => [k, String(p[k])])) + (NEED_EMP[p.action] && !p.empId ? '|' + empNow() : '');
+  function forget(){ answers.clear(); }
+
+  function sendAlone(x){ inner(x.params).then(x.ok, x.fail); }
+  function flush(){
+    const q = queue; queue = []; timer = null;
+    for(let i = 0; i < q.length; i += PER_BATCH) sendGroup(q.slice(i, i + PER_BATCH));
+  }
+  function sendGroup(g){
+    if(g.length === 1 || batchOff){ g.forEach(sendAlone); return; }
+    inner({action: 'batch', calls: JSON.stringify(g.map(x => x.params))}).then(r => {
+      if(!r || !Array.isArray(r.batch) || r.batch.length !== g.length){
+        if(r && !Array.isArray(r.batch)) batchOff = true;        // server without Speed.gs: one at a time
+        g.forEach(sendAlone); return;
+      }
+      g.forEach((x, i) => {
+        const a = r.batch[i];
+        if(a && a.error === 'ADMIN_LOGIN_REQUIRED') sendAlone(x);   // let the login part handle it as before
+        else x.ok(a);
+      });
+    }, () => g.forEach(sendAlone));
+  }
+
+  apiCall = function(params){
+    params = params || {};
+    const action = String(params.action || '');
+    if(!READ.test(action) || arguments.length > 1){
+      if(!QUIET_WRITES[action]){ forget(); if(/Employee|Roster/i.test(action)) rosterDirty = true; }
+      return inner.apply(this, arguments);
+    }
+    if(action === 'getRoster') return rosterFromPhone(params);
+    const k = keyOf(params), have = answers.get(k);
+    if(have && (!have.done || Date.now() - have.done < KEEP_MS)) return have.p;
+    const entry = {done: 0};
+    entry.p = new Promise((ok, fail) => {
+      const x = {params, ok, fail};
+      if(NEED_EMP[action] && !params.empId){ sendAlone(x); return; }
+      queue.push(x);
+      if(!timer) timer = setTimeout(flush, WAIT_MS);
+    });
+    answers.set(k, entry);
+    entry.p.then(r => { if(r == null || (r && r.error)) answers.delete(k); else entry.done = Date.now(); }, () => answers.delete(k));
+    return entry.p;
+  };
+  apiPost = function(){ forget(); return innerPost.apply(this, arguments); };
+
+  // ---- team list kept on the phone ----
+  const ROSTER_KEY = 'tazat_roster_cache_v1';
+  function rosterFromPhone(params){
+    let saved = null;
+    try{ saved = JSON.parse(localStorage.getItem(ROSTER_KEY) || 'null'); }catch(e){}
+    const fresh = inner(params).then(r => {
+      if(Array.isArray(r)){
+        try{ localStorage.setItem(ROSTER_KEY, JSON.stringify(r)); }catch(e){}
+        if(saved && JSON.stringify(saved) !== JSON.stringify(r) && typeof roster !== 'undefined' && typeof renderRosterSelect === 'function'){
+          roster = r; renderRosterSelect();            // keeps the chosen name
+        }
+      }
+      return r;
+    });
+    if(Array.isArray(saved) && saved.length && !rosterDirty) return Promise.resolve(saved);
+    rosterDirty = false;
+    return fresh;
+  }
+
+  // ---- ask for one person's whole screen at once ----
+  const MY_DAY = ['getStatus', 'getMyHours', 'getMyCalls', 'getMyTasks', 'getMyDocs', 'getMyExpenses', 'getMyLeave', 'getMyPending', 'getHrProfile', 'getVisits'];
+  let lastPre = '', lastPreAt = 0;
+  function prefetch(empId){
+    if(!empId || (empId === lastPre && Date.now() - lastPreAt < 3000)) return;
+    lastPre = empId; lastPreAt = Date.now();
+    MY_DAY.forEach(a => apiCall({action: a, empId}));
+    apiCall({action: 'getLeaveTypes'});
+    if(empNow() === empId){ apiCall({action: 'getLog'}); apiCall({action: 'getLatestPings'}); }
+  }
+  const prevChange = onEmployeeChange;
+  onEmployeeChange = function(){ prefetch(empNow()); return prevChange.apply(this, arguments); };
+  const prevRefresh = refreshEmployeeUI;
+  refreshEmployeeUI = function(empId){ prefetch(empId); return prevRefresh.apply(this, arguments); };
+  window.tzSpeed = {forget, stats: () => ({kept: answers.size, batchOff})};
+})();
+</script>
+
 </body>
 </html>
