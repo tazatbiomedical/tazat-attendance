@@ -4333,6 +4333,8 @@ window.tazatTrackerInstall = function(T){
   .wr-stat.brand{background:var(--maroon);border-color:var(--maroon);color:#fff;}
   .wr-stat.brand span{color:#efd9dd;}
   @media (max-width:480px){.wr-stats{gap:8px;}.wr-stat{padding:12px 10px;}.wr-stat b{font-size:22px;}.wr-stat span{font-size:11px;}}
+  .wr-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:4px 0 8px;}
+  .wr-filters label{margin-top:0;}
   .wr-h{margin:18px 0 6px;font-size:13px;font-weight:800;color:var(--text);display:flex;justify-content:space-between;align-items:center;}
   .wr-row{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--border);}
   .wr-row:first-of-type{border-top:0;}
@@ -4377,52 +4379,69 @@ window.tazatTrackerInstall = function(T){
     const after = bar.querySelector('[data-sec="team"]');
     after.parentNode.insertBefore(btn, after.nextSibling);
 
+    const pad = n => String(n).padStart(2, '0');
+    const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+    const START = '2026-12';
     const sec = document.createElement('section');
     sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'work');
     sec.innerHTML = `
       <div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span>Work review</div>
-      <p class="card-sub">From the work status chosen at punch-out. Pending work over 3 working days is flagged for the manager, over 7 for admin.</p>
+      <p class="card-sub">From the work status chosen at punch-out (from December 2026). Approving pending work marks it completed.</p>
+      <div class="wr-filters">
+        <div><label for="wrMonth">Month</label><input type="month" id="wrMonth"></div>
+        <div><label for="wrWho">Employee</label><select id="wrWho"><option value="">All employees</option></select></div>
+      </div>
       <div class="wr-stats">
         <div class="wr-stat brand"><b id="wrStA">–</b><span>Waiting for approval</span></div>
-        <div class="wr-stat"><b id="wrStC">–</b><span>Completed today</span></div>
-        <div class="wr-stat"><b id="wrStP">–</b><span>Pending too long</span></div>
+        <div class="wr-stat"><b id="wrStP">–</b><span>Pending</span></div>
+        <div class="wr-stat"><b id="wrStC">–</b><span>Completed</span></div>
       </div>
       <div class="wr-h">Approval needed</div><div id="wrApprovals" class="loading">Loading…</div>
       <div class="wr-h">Pending work</div><div id="wrPending"></div>
-      <div class="wr-h">Completed today</div><div id="wrDone"></div>`;
+      <div class="wr-h">Completed</div><div id="wrDone"></div>`;
     team.parentNode.insertBefore(sec, team.nextSibling);
+    $('wrMonth').min = START; $('wrMonth').max = thisMonth(); $('wrMonth').value = thisMonth() < START ? START : thisMonth();
+
+    function fillPeople(){
+      const sel = $('wrWho'), keep = sel.value;
+      const list = (typeof roster !== 'undefined' ? roster : []).slice().sort((a, b) => a.name.localeCompare(b.name));
+      sel.innerHTML = '<option value="">All employees</option>' + list.map(e => `<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.id)})</option>`).join('');
+      sel.value = keep;
+    }
+    const row = (it, body, side) => `<div class="wr-row"><span class="wr-av">${esc(ini(it.empName))}</span><div class="wr-main">
+      <b>${esc(it.empName)}</b> <span class="wr-meta">· ${esc(it.empId)} · ${esc(niceDay(it.date))}${it.workType ? ' · ' + esc(it.workType) : ''}</span>
+      <div class="wr-work">${esc(it.work || '(no work note)')}</div>${body || ''}</div>${side || ''}</div>`;
+    const backBox = (id, name) => `<div class="wr-backbox" id="${id}"><textarea placeholder="What should ${esc(String(name).split(' ')[0])} fix or add?"></textarea><div class="wr-acts"><button type="button" class="wr-ok wr-send">Send back with note</button></div></div>`;
 
     async function load(){
-      const r = await apiCall({action:'getWorkReview'});
-      if(!r || !Array.isArray(r.approvals)){ $('wrApprovals').className = ''; $('wrApprovals').innerHTML = '<div class="wr-empty">Could not load. Check the internet and that you are logged in as admin.</div>'; return; }
-      const late = r.pending.filter(p => p.flag);
-      $('wrStA').textContent = r.approvals.length; $('wrStC').textContent = r.completedToday.length; $('wrStP').textContent = late.length;
-      $('snWork').textContent = r.approvals.length ? r.approvals.length : '';
+      fillPeople();
+      $('wrApprovals').className = 'loading'; $('wrApprovals').textContent = 'Loading…';
+      const r = await apiCall({action:'getWorkList', month: $('wrMonth').value, empId: $('wrWho').value});
+      if(!r || !Array.isArray(r.items)){ $('wrApprovals').className = ''; $('wrApprovals').innerHTML = '<div class="wr-empty">Could not load. Check the internet and that you are logged in as admin.</div>'; return; }
+      const items = r.items;
+      const waiting = items.filter(i => i.awaiting), pending = items.filter(i => i.open).sort((a, b) => b.daysOpen - a.daysOpen);
+      const done = items.filter(i => !i.awaiting && !i.open);
+      $('wrStA').textContent = waiting.length; $('wrStP').textContent = pending.length; $('wrStC').textContent = done.length;
+      if(r.month === thisMonth() && !$('wrWho').value) $('snWork').textContent = waiting.length ? waiting.length : '';
       $('wrApprovals').className = '';
-      $('wrApprovals').innerHTML = r.approvals.length ? r.approvals.map((a, i) => `
-        <div class="wr-row"><span class="wr-av">${esc(ini(a.empName))}</span><div class="wr-main">
-          <b>${esc(a.empName)}</b> <span class="wr-meta">· ${esc(a.empId)} · ${esc(niceDay(a.date))}${a.workType ? ' · ' + esc(a.workType) : ''}</span>
-          <div class="wr-work">${esc(a.work || '(no work note)')}</div>
-          <div class="wr-acts"><button type="button" class="wr-ok" data-i="${i}">Approve</button><button type="button" class="wr-back" data-i="${i}">Send back</button></div>
-          <div class="wr-backbox" id="wrBack${i}"><textarea placeholder="What should ${esc(a.empName.split(' ')[0])} fix or add?"></textarea><div class="wr-acts"><button type="button" class="wr-ok wr-send" data-i="${i}">Send back with note</button></div></div>
-        </div></div>`).join('') : '<div class="wr-empty">Nothing waiting for approval.</div>';
-      $('wrApprovals').querySelectorAll('.wr-ok:not(.wr-send)').forEach(b => b.onclick = () => decide(r.approvals[+b.dataset.i], 'Approved', '', b));
-      $('wrApprovals').querySelectorAll('.wr-back').forEach(b => b.onclick = () => { const box = $('wrBack' + b.dataset.i); box.style.display = box.style.display === 'block' ? 'none' : 'block'; });
-      $('wrApprovals').querySelectorAll('.wr-send').forEach(b => b.onclick = () => {
-        const note = $('wrBack' + b.dataset.i).querySelector('textarea').value.trim();
-        if(!note){ alert('Write a short note so the employee knows what to fix.'); return; }
-        decide(r.approvals[+b.dataset.i], 'Sent back', note, b);
-      });
-      $('wrPending').innerHTML = r.pending.length ? r.pending.map(p => `
-        <div class="wr-row"><span class="wr-av">${esc(ini(p.empName))}</span><div class="wr-main">
-          <b>${esc(p.empName)}</b> <span class="wr-meta">· since ${esc(niceDay(p.date))}${p.sentBack ? ' · sent back' : ''}</span>
-          <div class="wr-work">${esc(p.work || '(no work note)')}</div></div>
-          <span class="wr-badge ${p.flag === 'admin' ? 'red' : p.flag ? 'warn' : 'grey'}">${p.daysOpen} day${p.daysOpen === 1 ? '' : 's'}${p.flag === 'admin' ? ' · admin' : p.flag ? ' · manager' : ''}</span></div>`).join('')
+      $('wrApprovals').innerHTML = waiting.length ? waiting.map((a, i) => row(a,
+        `<div class="wr-acts"><button type="button" class="wr-ok" data-k="a${i}">Approve</button><button type="button" class="wr-back" data-k="a${i}">Send back</button></div>${backBox('wrBa' + i, a.empName)}`)).join('')
+        : '<div class="wr-empty">Nothing waiting for approval.</div>';
+      $('wrPending').innerHTML = pending.length ? pending.map((p, i) => row(p,
+        `${p.sentBack && p.adminNote ? `<div class="wr-meta" style="margin-top:4px">Sent back: ${esc(p.adminNote)}</div>` : ''}<div class="wr-acts"><button type="button" class="wr-ok" data-k="p${i}">Approve as completed</button></div>`,
+        `<span class="wr-badge ${p.flag === 'admin' ? 'red' : p.flag ? 'warn' : 'grey'}">${p.sentBack ? 'Sent back · ' : ''}${p.daysOpen} day${p.daysOpen === 1 ? '' : 's'}${p.flag === 'admin' ? ' · admin' : p.flag ? ' · manager' : ''}</span>`)).join('')
         : '<div class="wr-empty">No pending work.</div>';
-      $('wrDone').innerHTML = r.completedToday.length ? r.completedToday.map(c => `
-        <div class="wr-row"><span class="wr-av">${esc(ini(c.empName))}</span><div class="wr-main"><b>${esc(c.empName)}</b>
-          <div class="wr-work">${esc(c.work || '(no work note)')}</div></div><span class="wr-badge green">Completed</span></div>`).join('')
-        : '<div class="wr-empty">Nothing completed yet today.</div>';
+      $('wrDone').innerHTML = done.length ? done.map(c => row(c, c.adminNote ? `<div class="wr-meta" style="margin-top:4px">Note: ${esc(c.adminNote)}</div>` : '',
+        `<span class="wr-badge green">${esc(c.state || 'Completed')}</span>`)).join('')
+        : '<div class="wr-empty">No completed work for this selection.</div>';
+      const pick = k => k[0] === 'a' ? waiting[+k.slice(1)] : pending[+k.slice(1)];
+      sec.querySelectorAll('.wr-ok[data-k]').forEach(b => b.onclick = () => decide(pick(b.dataset.k), 'Approved', '', b));
+      sec.querySelectorAll('.wr-back').forEach(b => b.onclick = () => { const box = $('wrB' + b.dataset.k); box.style.display = box.style.display === 'block' ? 'none' : 'block'; });
+      sec.querySelectorAll('.wr-send').forEach(b => b.onclick = () => {
+        const box = b.closest('.wr-backbox'), note = box.querySelector('textarea').value.trim();
+        if(!note){ alert('Write a short note so the employee knows what to fix.'); return; }
+        decide(pick(box.id.slice(3)), 'Sent back', note, b);
+      });
     }
     async function decide(item, decision, note, b){
       b.disabled = true;
@@ -4431,6 +4450,8 @@ window.tazatTrackerInstall = function(T){
       if(!r || !r.success){ alert(err(r)); return; }
       load();
     }
+    $('wrMonth').onchange = load;
+    $('wrWho').onchange = load;
     const origShow = showAdminSection;
     showAdminSection = function(s){ const r = origShow.apply(this, arguments); if(s === 'work') load(); return r; };
     if(currentAdminSection() === 'work') showAdminSection('work');
