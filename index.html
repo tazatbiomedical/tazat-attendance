@@ -4499,6 +4499,251 @@ window.tazatTrackerInstall = function(T){
 })();
 </script>
 
+<style>
+  .fc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0;}
+  @media (max-width:560px){.fc-stats{grid-template-columns:repeat(2,minmax(0,1fr));}}
+  .fc-stat{border:1px solid var(--border);border-radius:16px;padding:14px;background:#fff;}
+  .fc-stat b{display:block;font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;}
+  .fc-stat span{font-size:12px;color:var(--muted);font-weight:600;}
+  .fc-stat.brand{background:var(--maroon);border-color:var(--maroon);color:#fff;}
+  .fc-stat.brand span{color:#efd9dd;}
+  .fc-bar{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:center;margin-bottom:12px;}
+  .fc-bar input,.fc-bar select{margin:0;}
+  .fc-bar .small-btn{margin:0;white-space:nowrap;background:var(--maroon);color:#fff;border-color:var(--maroon);}
+  @media (max-width:640px){.fc-bar{grid-template-columns:1fr 1fr;}.fc-bar input{grid-column:1 / -1;}.fc-bar .small-btn{grid-column:1 / -1;}}
+  .fc-sugg{background:#fffaf0;border:1px solid #f3e2b3;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:#8a5a00;}
+  .fc-sugg b{color:#5c3700;}
+  .fc-sugg .fc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+  .fc-sugg button{width:auto;margin:0;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;background:#fff;color:#8a5a00;border:1px solid #f3e2b3;}
+  .fc-list{display:flex;flex-direction:column;gap:8px;}
+  .fc-card{display:flex;gap:12px;align-items:center;width:100%;margin:0;text-align:left;border:1px solid var(--border);border-radius:16px;padding:12px 14px;background:#fff;color:inherit;box-shadow:none;cursor:pointer;}
+  .fc-card:hover{border-color:#d8aab3;}
+  .fc-ic{width:40px;height:40px;border-radius:12px;background:var(--brand-soft);color:var(--maroon);display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .fc-main{flex:1;min-width:0;}
+  .fc-main b{display:block;font-size:14px;}
+  .fc-main span{display:block;font-size:12px;color:var(--muted);margin-top:2px;}
+  .fc-tags{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;}
+  .fc-badge{font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap;background:#f1f2f5;color:var(--muted);}
+  .fc-badge.brand{background:var(--brand-soft);color:var(--maroon);}
+  .fc-badge.green{background:var(--green-soft);color:#166534;}
+  .fc-badge.warn{background:#fff6e0;color:#8a5a00;}
+  .fc-badge.red{background:var(--red-soft);color:#991b1b;}
+  .fc-empty{padding:24px 10px;text-align:center;color:var(--muted);font-size:13px;}
+  .fc-ov{position:fixed;inset:0;z-index:1600;background:rgba(17,24,39,.5);display:flex;align-items:flex-end;justify-content:center;}
+  @media (min-width:640px){.fc-ov{align-items:center;}}
+  .fc-dlg{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));}
+  @media (min-width:640px){.fc-dlg{border-radius:20px;}}
+  .fc-dlg h3{margin:0 0 4px;font-size:18px;}
+  .fc-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .fc-grid2 label,.fc-dlg label{margin-top:8px;}
+  .fc-btns{display:flex;gap:8px;margin-top:16px;}
+  .fc-btns button{flex:1;margin:0;border-radius:999px;}
+  .fc-cancel{background:#f1f2f5 !important;color:var(--text) !important;}
+  .fc-save{background:var(--maroon) !important;color:#fff !important;}
+  .fc-sec{margin:16px 0 6px;font-size:13px;font-weight:800;display:flex;justify-content:space-between;align-items:center;}
+  .fc-sec .small-btn{margin:0;}
+  .fc-kv{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;font-size:13.5px;}
+  .fc-kv dt{color:var(--muted);}
+  .fc-kv dd{margin:0;word-break:break-word;}
+  .fc-eq{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--border);}
+  .fc-eq:first-child{border-top:0;}
+  .fc-eq .fc-main b{font-size:13.5px;}
+</style>
+<script>
+/* ===== Admin > Facilities & equipment (Facilities.gs) =====
+   Hospitals, clinics and labs in Tamil Nadu by district, their contacts, visits, and every machine with
+   calibration due dates. Facility names seen in visits but not yet in the directory are offered for adding. */
+(function(){
+  const bar = document.getElementById('adminSubnav'), team = document.querySelector('[data-admin-section="team"]');
+  if(!bar || !team) return;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const nice = k => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(k || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'}) : '—'; };
+  const err = r => (r && (r.error || r.message)) || 'Could not save. Check the internet.';
+  const ICON = {Hospital:'M3 21h18M5 21V7l7-4 7 4v14M10 21v-5h4v5M12 7v4M10 9h4', Clinic:'M4 21V8l8-5 8 5v13M9 21v-6h6v6M12 9v4M10 11h4', Lab:'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9'};
+  const svg = d => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'subnav-btn'; btn.setAttribute('data-sec', 'facilities');
+  btn.innerHTML = 'Facilities<span class="subnav-count" id="snFac"></span>';
+  btn.onclick = () => showAdminSection('facilities');
+  const after = bar.querySelector('[data-sec="photos"]') || bar.querySelector('[data-sec="work"]') || bar.querySelector('[data-sec="team"]');
+  after.parentNode.insertBefore(btn, after.nextSibling);
+
+  const sec = document.createElement('section');
+  sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'facilities');
+  sec.innerHTML = `
+    <div class="card-title"><span class="ic">${svg(ICON.Hospital)}</span>Facilities &amp; equipment</div>
+    <p class="card-sub">Hospitals, clinics and labs in Tamil Nadu, their contacts, visits, and every machine with its calibration due date.</p>
+    <div class="fc-stats">
+      <div class="fc-stat brand"><b id="fcStTotal">–</b><span>Facilities</span></div>
+      <div class="fc-stat"><b id="fcStMonth">–</b><span>Visited this month</span></div>
+      <div class="fc-stat"><b id="fcStNever">–</b><span>Never visited</span></div>
+      <div class="fc-stat"><b id="fcStDue">–</b><span>Calibrations due (30 days)</span></div>
+    </div>
+    <div class="fc-bar">
+      <input type="search" id="fcSearch" placeholder="Search name, area, contact or serial no." aria-label="Search facilities">
+      <select id="fcDistrict" aria-label="District"><option value="">All districts</option></select>
+      <select id="fcType" aria-label="Type"><option value="">All types</option><option>Hospital</option><option>Clinic</option><option>Lab</option></select>
+      <button type="button" class="small-btn" id="fcAdd">+ Add facility</button>
+    </div>
+    <div id="fcSugg"></div>
+    <div id="fcList" class="loading">Loading…</div>`;
+  const photos = document.querySelector('[data-admin-section="photos"]') || team;
+  photos.parentNode.insertBefore(sec, photos.nextSibling);
+
+  let data = null;
+  async function load(){
+    $('fcList').className = 'loading'; $('fcList').textContent = 'Loading…';
+    const r = await apiCall({action:'getFacilities'});
+    if(!r || !Array.isArray(r.facilities)){ $('fcList').className = ''; $('fcList').innerHTML = '<div class="fc-empty">Could not load. Check the internet and that you are logged in as admin.</div>'; return; }
+    data = r;
+    const sel = $('fcDistrict'), keep = sel.value;
+    sel.innerHTML = '<option value="">All districts</option>' + r.districts.map(d => `<option>${esc(d)}</option>`).join('');
+    sel.value = keep;
+    $('snFac').textContent = r.calDue ? r.calDue : '';
+    render();
+  }
+  function render(){
+    const q = $('fcSearch').value.trim().toLowerCase(), dist = $('fcDistrict').value, type = $('fcType').value;
+    const all = data.facilities;
+    const rows = all.filter(f => (!dist || f.district === dist) && (!type || f.type === type) &&
+      (!q || [f.name, f.area, f.address, f.contacts, f.equipment.map(e => e.serial + ' ' + e.equipment).join(' ')].join(' ').toLowerCase().includes(q)))
+      .sort((a, b) => (b.calDue - a.calDue) || a.name.localeCompare(b.name));
+    const scope = all.filter(f => (!dist || f.district === dist) && (!type || f.type === type));
+    $('fcStTotal').textContent = scope.length;
+    $('fcStMonth').textContent = scope.filter(f => f.visitsThisMonth).length;
+    $('fcStNever').textContent = scope.filter(f => !f.visits).length;
+    $('fcStDue').textContent = scope.reduce((s, f) => s + f.calDue, 0);
+    $('fcSugg').innerHTML = data.suggestions.length ? `<div class="fc-sugg"><b>${data.suggestions.length} place${data.suggestions.length > 1 ? 's' : ''} from visits</b> are not in the directory yet. Tap to add:
+      <div class="fc-chips">${data.suggestions.slice(0, 12).map((s, i) => `<button type="button" data-i="${i}">+ ${esc(s.name)} · ${s.visits}</button>`).join('')}</div></div>` : '';
+    $('fcSugg').querySelectorAll('button').forEach(b => b.onclick = () => editFacility({name: data.suggestions[+b.dataset.i].name}));
+    const list = $('fcList'); list.className = 'fc-list';
+    if(!rows.length){ list.innerHTML = `<div class="fc-empty">${all.length ? 'No facility matches.' : 'No facilities yet. Tap <b>+ Add facility</b>, or add the places from visits above.'}</div>`; return; }
+    list.innerHTML = rows.map(f => `
+      <button type="button" class="fc-card" data-id="${esc(f.facId)}">
+        <span class="fc-ic">${svg(ICON[f.type] || ICON.Hospital)}</span>
+        <span class="fc-main"><b>${esc(f.name)}${f.keyAccount === 'Yes' ? ' ★' : ''}</b>
+          <span>${esc(f.type)} · ${esc(f.area ? f.area + ', ' : '')}${esc(f.district)}</span>
+          <span>${f.visits ? `${f.visits} visit${f.visits > 1 ? 's' : ''} · last ${esc(nice(f.lastVisit))}${f.lastVisitBy ? ' by ' + esc(f.lastVisitBy) : ''}` : 'Not visited yet'}</span></span>
+        <span class="fc-tags">${f.equipment.length ? `<span class="fc-badge brand">${f.equipment.length} machine${f.equipment.length > 1 ? 's' : ''}</span>` : ''}
+          ${f.calDue ? `<span class="fc-badge warn">${f.calDue} calibration${f.calDue > 1 ? 's' : ''} due</span>` : ''}
+          ${f.visitsThisMonth ? '<span class="fc-badge green">Visited this month</span>' : ''}</span>
+      </button>`).join('');
+    list.querySelectorAll('.fc-card').forEach(c => c.onclick = () => openFacility(c.dataset.id));
+  }
+
+  function dialog(html){
+    const ov = document.createElement('div'); ov.className = 'fc-ov';
+    ov.innerHTML = `<div class="fc-dlg" role="dialog" aria-modal="true">${html}</div>`;
+    document.body.appendChild(ov);
+    ov.onclick = e => { if(e.target === ov) ov.remove(); };
+    ov.querySelectorAll('.fc-cancel').forEach(b => b.onclick = () => ov.remove());
+    return ov;
+  }
+
+  function openFacility(id){
+    const f = data.facilities.find(x => x.facId === id); if(!f) return;
+    const contacts = String(f.contacts || '').split('\n').filter(Boolean);
+    const ov = dialog(`
+      <h3>${esc(f.name)}${f.keyAccount === 'Yes' ? ' <span class="fc-badge brand">Key account</span>' : ''}</h3>
+      <p class="card-sub">${esc(f.type)} · ${esc(f.district)} · ${esc(f.facId)}</p>
+      <dl class="fc-kv">
+        <dt>Address</dt><dd>${esc([f.area, f.address, f.pincode].filter(Boolean).join(', ') || '—')}</dd>
+        <dt>Visits</dt><dd>${f.visits ? `${f.visits} · last ${esc(nice(f.lastVisit))}${f.lastVisitBy ? ' by ' + esc(f.lastVisitBy) : ''}` : 'Not visited yet'}</dd>
+        <dt>Contacts</dt><dd>${contacts.length ? contacts.map(c => { const ph = (c.match(/\+?\d[\d\s-]{7,}/) || [''])[0].replace(/[\s-]/g, ''); return esc(c) + (ph ? ` · <a href="tel:${esc(ph)}">Call</a>` : ''); }).join('<br>') : '—'}</dd>
+        ${f.notes ? `<dt>Notes</dt><dd>${esc(f.notes)}</dd>` : ''}
+      </dl>
+      <div class="fc-sec">Equipment (${f.equipment.length})<button type="button" class="small-btn" id="fcAddEq">+ Add machine</button></div>
+      <div>${f.equipment.length ? f.equipment.map((q, i) => `
+        <div class="fc-eq"><span class="fc-main"><b>${esc(q.equipment)} · ${esc([q.make, q.model].filter(Boolean).join(' '))}</b>
+          <span>SN ${esc(q.serial || '—')}${q.department ? ' · ' + esc(q.department) : ''}${q.idName ? ' · ' + esc(q.idName) : ''} · ${esc(q.ownership)}</span>
+          <span>Last calibration ${esc(nice(q.lastCal))} · next <b style="display:inline;font-size:12px;color:${q.overdue ? '#991b1b' : q.dueSoon ? '#8a5a00' : 'inherit'}">${esc(nice(q.nextCal))}</b>${q.contractEnd ? ' · AMC/rental ends ' + esc(nice(q.contractEnd)) : ''}</span></span>
+          <button type="button" class="small-btn" data-eq="${i}" style="margin:0">Edit</button></div>`).join('') : '<div class="fc-empty" style="padding:10px">No machines yet.</div>'}</div>
+      <div class="fc-btns"><button type="button" class="fc-cancel">Close</button><button type="button" class="fc-save" id="fcEditF">Edit facility</button></div>`);
+    $('fcEditF').onclick = () => { ov.remove(); editFacility(f); };
+    $('fcAddEq').onclick = () => { ov.remove(); editEquipment(f, {}); };
+    ov.querySelectorAll('[data-eq]').forEach(b => b.onclick = () => { ov.remove(); editEquipment(f, f.equipment[+b.dataset.eq]); });
+  }
+
+  function editFacility(f){
+    const v = f || {};
+    const ov = dialog(`
+      <h3>${v.facId ? 'Edit facility' : 'Add facility'}</h3>
+      <form id="fcForm" novalidate>
+        <label for="fcN">Name *</label><input id="fcN" name="name" maxlength="100" value="${esc(v.name || '')}">
+        <div class="fc-grid2">
+          <div><label for="fcT">Type *</label><select id="fcT" name="type">${['Hospital', 'Clinic', 'Lab'].map(t => `<option ${v.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div><label for="fcD">District *</label><select id="fcD" name="district"><option value="">Choose…</option>${data.districts.map(d => `<option ${v.district === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></div>
+          <div><label for="fcA">Area / place</label><input id="fcA" name="area" maxlength="80" value="${esc(v.area || '')}"></div>
+          <div><label for="fcP">Pincode</label><input id="fcP" name="pincode" inputmode="numeric" maxlength="6" value="${esc(v.pincode || '')}"></div>
+        </div>
+        <label for="fcAd">Address</label><input id="fcAd" name="address" maxlength="200" value="${esc(v.address || '')}">
+        <label for="fcC">Contacts (one per line: name, role, phone)</label><textarea id="fcC" name="contacts" placeholder="Dr Ravi, ICU in-charge, +91 98400 00000">${esc(v.contacts || '')}</textarea>
+        <label for="fcNo">Notes</label><input id="fcNo" name="notes" maxlength="200" value="${esc(v.notes || '')}">
+        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="keyAccount" style="width:18px;height:18px;margin:0;accent-color:#7a1626" ${v.keyAccount === 'Yes' ? 'checked' : ''}> Key account (visit every 15 days)</label>
+        <div class="fc-btns"><button type="button" class="fc-cancel">Cancel</button><button type="submit" class="fc-save">Save</button></div>
+      </form>`);
+    $('fcForm').onsubmit = async e => {
+      e.preventDefault();
+      const fm = e.target, g = n => fm.elements[n];
+      const req = {action:'saveFacility', facId: v.facId || '', name: g('name').value.trim(), type: g('type').value, district: g('district').value,
+        area: g('area').value.trim(), pincode: g('pincode').value.trim(), address: g('address').value.trim(), contacts: g('contacts').value.trim(),
+        notes: g('notes').value.trim(), keyAccount: g('keyAccount').checked ? 'Yes' : 'No', lat: v.lat || '', lng: v.lng || ''};
+      if(!req.name || !req.district){ alert('Enter the name and choose the district.'); return; }
+      const sb = fm.querySelector('.fc-save'); sb.disabled = true; sb.textContent = 'Saving…';
+      const r = await apiCall(req);
+      sb.disabled = false; sb.textContent = 'Save';
+      if(!r || !r.success){ alert(err(r)); return; }
+      ov.remove(); await load(); openFacility(r.facId);
+    };
+  }
+
+  function editEquipment(f, q){
+    const own = data.ownership || ['Customer', 'TAZAT rental', 'AMC'];
+    const ov = dialog(`
+      <h3>${q.eqId ? 'Edit machine' : 'Add machine'}</h3><p class="card-sub">${esc(f.name)}</p>
+      <form id="eqForm" novalidate>
+        <div class="fc-grid2">
+          <div><label for="eqN">Equipment *</label><input id="eqN" name="equipment" maxlength="80" placeholder="e.g. Nebuliser" value="${esc(q.equipment || '')}"></div>
+          <div><label for="eqO">Owned by *</label><select id="eqO" name="ownership">${own.map(o => `<option ${q.ownership === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>
+          <div><label for="eqMk">Make</label><input id="eqMk" name="make" maxlength="60" value="${esc(q.make || '')}"></div>
+          <div><label for="eqMo">Model</label><input id="eqMo" name="model" maxlength="60" value="${esc(q.model || '')}"></div>
+          <div><label for="eqS">Serial number</label><input id="eqS" name="serial" maxlength="60" value="${esc(q.serial || '')}"></div>
+          <div><label for="eqDp">Department</label><input id="eqDp" name="department" maxlength="60" value="${esc(q.department || '')}"></div>
+          <div><label for="eqId2">Hospital ID name</label><input id="eqId2" name="idName" maxlength="60" placeholder="e.g. UHWC/EMR/NEB/001" value="${esc(q.idName || '')}"></div>
+          <div><label for="eqCe">AMC / rental ends</label><input id="eqCe" type="date" name="contractEnd" value="${esc(q.contractEnd || '')}"></div>
+          <div><label for="eqL">Last calibration</label><input id="eqL" type="date" name="lastCal" value="${esc(q.lastCal || '')}"></div>
+          <div><label for="eqNx">Next calibration due</label><input id="eqNx" type="date" name="nextCal" value="${esc(q.nextCal || '')}"></div>
+        </div>
+        <label for="eqNo">Notes</label><input id="eqNo" name="notes" maxlength="200" value="${esc(q.notes || '')}">
+        <div class="fc-btns"><button type="button" class="fc-cancel">Cancel</button><button type="submit" class="fc-save">Save</button></div>
+      </form>`);
+    const L = $('eqL'), N = $('eqNx');
+    L.onchange = () => { if(L.value && !N.value){ const d = new Date(L.value); d.setFullYear(d.getFullYear() + 1); d.setDate(d.getDate() - 1); N.value = d.toISOString().slice(0, 10); } };
+    $('eqForm').onsubmit = async e => {
+      e.preventDefault();
+      const fm = e.target, req = {action:'saveEquipment', facId: f.facId, eqId: q.eqId || ''};
+      ['equipment', 'ownership', 'make', 'model', 'serial', 'department', 'idName', 'contractEnd', 'lastCal', 'nextCal', 'notes'].forEach(n => req[n] = fm.elements[n].value.trim());
+      if(!req.equipment){ alert('Enter the equipment name.'); return; }
+      const sb = fm.querySelector('.fc-save'); sb.disabled = true; sb.textContent = 'Saving…';
+      const r = await apiCall(req);
+      sb.disabled = false; sb.textContent = 'Save';
+      if(!r || !r.success){ alert(err(r)); return; }
+      ov.remove(); await load(); openFacility(f.facId);
+    };
+  }
+
+  $('fcSearch').oninput = () => data && render();
+  $('fcDistrict').onchange = () => data && render();
+  $('fcType').onchange = () => data && render();
+  $('fcAdd').onclick = () => data ? editFacility(null) : alert('Still loading, please wait a moment.');
+  const origShow = showAdminSection;
+  showAdminSection = function(s){ const r = origShow.apply(this, arguments); if(s === 'facilities') load(); return r; };
+  if(currentAdminSection() === 'facilities') showAdminSection('facilities');
+})();
+</script>
+
 <script>
 /* ===== Security add-on =====
    The admin PIN is no longer in this page. "Unlock" sends the PIN to the server (Security.gs),
@@ -4656,6 +4901,7 @@ window.tazatTrackerInstall = function(T){
     records: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5',
     reports: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
     former: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM17 11h6',
+    facilities: 'M3 21h18M5 21V7l7-4 7 4v14M10 21v-5h4v5',
     work: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9'
   };
   function decorate(){
