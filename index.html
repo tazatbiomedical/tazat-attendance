@@ -7073,7 +7073,10 @@ window.tazatTrackerInstall = function(T){
   punch.parentNode.insertBefore(panel, punch.nextSibling);
   $('sdGo').onclick = () => switchTab('punch');
 
-  function move(){ Array.from(punch.children).forEach(el => { if(!keep(el)) panel.appendChild(el); }); }
+  function move(){
+    Array.from(punch.children).forEach(el => { if(!keep(el)) panel.appendChild(el); });
+    if(att && punch.firstElementChild !== att) punch.insertBefore(att, punch.firstElementChild);   // Mark attendance on top
+  }
   move();
   new MutationObserver(move).observe(punch, {childList: true});   // cards added later also go to Dashboard
 
