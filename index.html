@@ -6415,6 +6415,157 @@ window.tazatTrackerInstall = function(T){
 </script>
 
 <style>
+  /* ===== Staff phone screen (approved mockup "Phone Home" + "Punch"): greeting, status pill,
+     Today's work ring card, big clock on the punch card. Look only: no IDs or behaviour change. ===== */
+  #punchPanel .emp-card{background:transparent;border:0;box-shadow:none;padding:4px 2px 0;margin-bottom:12px;}
+  #punchPanel .avatar-circle{width:48px;height:48px;font-size:16px;background:var(--brand-soft);color:var(--maroon);box-shadow:none;}
+  #punchPanel .emp-card-name{font-size:17px;font-weight:700;}
+  #punchPanel .emp-card-greet{font-size:12.5px;}
+  #punchPanel .emp-card-id{background:#fff;border:1px solid var(--border);}
+  #punchPanel .emp-card-date{background:#fff;border:1px solid var(--border);border-radius:12px;padding:6px 10px;}
+
+  /* status pill */
+  #punchPanel .working-banner{background:var(--green-soft);color:#14532d;box-shadow:none;border-radius:12px;padding:10px 14px;gap:10px;margin-bottom:16px;}
+  #punchPanel .working-banner .radar-wrap{width:16px;height:16px;}
+  #punchPanel .radar-core{width:8px;height:8px;background:var(--green);box-shadow:0 0 0 4px rgba(31,157,85,.18);}
+  #punchPanel .radar-ring{background:rgba(31,157,85,.35);width:8px;height:8px;}
+  #punchPanel .working-banner .wb-left{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;}
+  #punchPanel .working-banner .wb-label{font-size:14px;font-weight:800;}
+  #punchPanel .working-banner .wb-since{font-size:13px;opacity:1;margin:0;}
+  #punchPanel .working-banner .wb-timer b{font-size:16px;letter-spacing:0;}
+  #punchPanel .working-banner .wb-timer span{display:none;}
+
+  /* Today's work */
+  .ph-title{margin:4px 2px 12px;font-size:28px;font-weight:800;letter-spacing:-.5px;line-height:1.15;color:var(--text);}
+  .ph-today{display:none;align-items:center;gap:16px;padding:16px 20px;margin-bottom:16px;border-radius:20px;color:#fff;
+    background:var(--maroon);box-shadow:0 8px 24px rgba(122,22,38,.22);}
+  .ph-today.show{display:flex;}
+  .ph-today svg{flex:0 0 auto;}
+  .ph-today .rows{flex:1;display:flex;flex-direction:column;gap:7px;font-size:14px;min-width:0;}
+  .ph-today .eb{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#efd9dd;}
+  .ph-today .r{display:flex;justify-content:space-between;gap:8px;}
+  .ph-today .r b{font-variant-numeric:tabular-nums;}
+  .ph-today .r.warn b{color:#f3e7c6;}
+
+  /* punch card: big clock + place row */
+  .ph-clock{display:flex;flex-direction:column;gap:14px;margin:2px 0 16px;padding:18px 18px 14px;border:1px solid var(--border);border-radius:16px;background:var(--surface-subtle,#fafbfc);}
+  .ph-clock .t{display:flex;align-items:baseline;gap:8px;}
+  .ph-clock .t b{font-size:48px;font-weight:800;letter-spacing:-1px;line-height:1;font-variant-numeric:tabular-nums;color:var(--text);}
+  .ph-clock .t span{font-weight:700;color:var(--muted);}
+  .ph-clock .t em{margin-left:auto;font-style:normal;font-size:12.5px;color:var(--muted);text-align:right;}
+  .ph-clock hr{border:0;height:1px;background:var(--border);margin:0;}
+  #punchPanel .ph-clock #locStatus{margin:0;padding:0;background:transparent;border:0;display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--text);}
+  #punchPanel .ph-clock #locStatus::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--faint);flex:0 0 auto;}
+  #punchPanel .ph-clock #locStatus.ok::before,#punchPanel .ph-clock #locStatus.ph-ok::before{background:var(--green);box-shadow:0 0 0 4px rgba(31,157,85,.18);}
+  #punchPanel .btn-row{gap:10px;}
+  #punchPanel .btn-in,#punchPanel .btn-out,#punchPanel #btnStartScan{min-height:56px;font-size:16px;border-radius:16px;}
+  #punchPanel .btn-in{background:#17834a;}
+  .ph-note{text-align:center;font-size:12px;color:var(--muted);margin:10px 0 0;}
+
+  /* bottom tabs: icon well like the mockup */
+  @media (max-width:899px){
+    .tabs{padding-top:10px;}
+    .tab{background:transparent !important;gap:4px;}
+    .tab svg{box-sizing:content-box;padding:6px 18px;border-radius:999px;}
+    .tab.active svg{background:var(--brand-soft);}
+  }
+</style>
+<script>
+/* ===== Phone add-on: staff Check-in screen in the approved mockup look ===== */
+(function(){
+  const $ = id => document.getElementById(id);
+  const panel = $('punchPanel'), banner = $('workingBanner'), loc = $('locStatus');
+  if(!panel || !banner || !loc) return;
+  const pad = n => String(n).padStart(2, '0');
+  const hm = m => `${Math.floor(m / 60)}h ${pad(Math.round(m % 60))}m`;
+
+  // "Today's work" title + ring card, after the status pill
+  const title = document.createElement('h2'); title.className = 'ph-title'; title.textContent = "Today's work"; title.style.display = 'none';
+  const card = document.createElement('div'); card.className = 'ph-today'; card.id = 'phToday';
+  card.innerHTML = `<svg role="img" id="phRing" width="104" height="104" viewBox="0 0 104 104"></svg>
+    <div class="rows"><div class="eb">Today's progress</div>
+      <div class="r"><span>Worked today</span><b id="phWorked">–</b></div>
+      <div class="r"><span>Target today</span><b id="phTarget">–</b></div>
+      <div class="r"><span>Open service calls</span><b id="phCalls">–</b></div>
+      <div class="r" id="phTaskRow"><span>Tasks this week</span><b id="phTasks">–</b></div></div>`;
+  banner.parentNode.insertBefore(title, banner.nextSibling);
+  title.parentNode.insertBefore(card, title.nextSibling);
+
+  // big clock + location row at the top of "Mark attendance"
+  const att = loc.closest('section.card');
+  if(att){
+    const clk = document.createElement('div'); clk.className = 'ph-clock';
+    clk.innerHTML = `<div class="t"><b id="phTime">--:--</b><span id="phAmPm"></span><em id="phDay"></em></div><hr>`;
+    const firstFlow = $('desktopFlow') || att.querySelector('.card-title').nextSibling;
+    att.insertBefore(clk, firstFlow);
+    clk.appendChild(loc);
+    const note = document.createElement('p'); note.className = 'ph-note'; note.textContent = 'Your location is saved with every punch';
+    const row = $('manualBtnRow'); if(row) row.parentNode.insertBefore(note, row.nextSibling);
+    const tick = () => { const d = new Date(), h = d.getHours();
+      $('phTime').textContent = `${(h % 12) || 12}:${pad(d.getMinutes())}`; $('phAmPm').textContent = h < 12 ? 'AM' : 'PM';
+      $('phDay').textContent = d.toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short'}); };
+    tick(); setInterval(tick, 15000);
+    const mark = () => loc.classList.toggle('ph-ok', /captured|ready|✓|accuracy/i.test(loc.textContent));
+    new MutationObserver(mark).observe(loc, {childList: true, characterData: true, subtree: true}); mark();
+  }
+
+  // order like the mockup: header, status, Today's work, hours line, phone link, punch card, then calls/tasks/docs
+  function order(){
+    const emp = $("empCard"); if(!emp) return;
+    let at = emp;
+    [banner, title, card, $("myShiftLine"), $("dvCard"), att].forEach(n => { if(n && n.parentNode === panel){ panel.insertBefore(n, at.nextSibling); at = n; } });
+  }
+  order();
+
+  // pill: "since 12:58 pm" instead of the full date and seconds
+  const since = $("wbSince");
+  const shortSince = () => { const m = /(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?/i.exec(since.textContent);
+    const v = m ? "since " + m[1] + ":" + m[2] + (m[3] ? " " + m[3].toLowerCase() : "") : null; if(v && since.textContent !== v) since.textContent = v; };
+  if(since){ new MutationObserver(shortSince).observe(since, {childList: true, characterData: true, subtree: true}); shortSince(); }
+
+  // pill text: "Punched in" instead of "Checked in"
+  const lbl = banner.querySelector('.wb-label'); if(lbl) lbl.textContent = 'Punched in';
+
+  let base = null;   // {done, openSince, target}
+  function ring(){
+    if(!base) return;
+    const worked = base.done + (base.openSince ? Math.max(0, (Date.now() - new Date(base.openSince)) / 60000) : 0);
+    const pct = base.target ? Math.min(100, Math.round(100 * worked / base.target)) : 0, C = 264;
+    $('phRing').innerHTML = `<circle cx="52" cy="52" r="42" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="12"/>` +
+      (pct ? `<circle cx="52" cy="52" r="42" fill="none" stroke="#f3e7c6" stroke-width="12" stroke-linecap="round" stroke-dasharray="${Math.round(C * pct / 100)} ${C}" transform="rotate(-90 52 52)"/>` : '') +
+      `<text x="52" y="59" text-anchor="middle" font-size="22" font-weight="800" fill="#ffffff">${pct}%</text>`;
+    $('phRing').setAttribute('aria-label', `${pct} percent of today's hours done`);
+    $('phWorked').textContent = hm(worked); $('phTarget').textContent = hm(base.target);
+  }
+  setInterval(ring, 30000);
+
+  async function load(){
+    const id = $('empSelect') && $('empSelect').value;
+    const show = !!id;
+    title.style.display = show ? '' : 'none'; card.classList.toggle('show', show);
+    if(!show){ base = null; return; }
+    const [h, c, t] = await Promise.all([apiCall({action:'getMyHours', empId: id}), apiCall({action:'getMyCalls', empId: id}), apiCall({action:'getMyTasks', empId: id})].map(p => p.then(r => r, () => null)));
+    if(($('empSelect') || {}).value !== id) return;
+    if(h && !h.error){ base = {done: +h.workedDone || 0, openSince: h.openSince || '', target: +h.targetToday || +h.requiredToday || 480}; ring(); }
+    else { $('phRing').innerHTML = ''; $('phWorked').textContent = '–'; $('phTarget').textContent = '–'; }
+    $('phCalls').textContent = c && c.calls ? c.calls.length : '–';
+    const tasks = t && t.tasks ? t.tasks : null, today = new Date().toISOString().slice(0, 10);
+    const late = tasks ? tasks.filter(x => x.dueDate && x.dueDate < today).length : 0;
+    $('phTasks').textContent = tasks ? tasks.length + (late ? ` · ${late} late` : '') : '–';
+    $('phTaskRow').classList.toggle('warn', late > 0);
+  }
+  const prev = onEmployeeChange;
+  onEmployeeChange = async function(){ const r = await prev.apply(this, arguments); load(); return r; };
+  window.tzPhoneRefresh = load;
+  // refresh after a punch
+  if(typeof startWorkTimer === 'function'){
+    const sw = startWorkTimer; startWorkTimer = function(){ const r = sw.apply(this, arguments); setTimeout(load, 800); return r; };
+  }
+  load();
+})();
+</script>
+
+<style>
   /* ===== TAZAT new design (Dec 2026): approved mockup look on the live app.
      Only colours from the TAZAT Biomedical design system. Layout-only: no IDs or behaviour change. ===== */
   :root{--radius:20px;--shadow:0 1px 2px rgba(16,24,40,.04),0 2px 6px rgba(16,24,40,.05);--brand-line:#efd9dd;--brand-dash:#d8aab3;--track:#eef0f4;}
