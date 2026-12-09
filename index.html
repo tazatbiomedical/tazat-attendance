@@ -3146,9 +3146,17 @@ function updateNav(){
 // Every login / check-in path ends in refreshEmployeeUI; leaving it ends in hideEmployeeCard.
 (function(){
   const originalRefresh = refreshEmployeeUI;
-  refreshEmployeeUI = async function(){
+  let syncing = false;
+  refreshEmployeeUI = async function(empId){
     const result = await originalRefresh.apply(this, arguments);
     updateNav();
+    // Phones identify staff by ID-card scan, not the name list. The cards on Check-in (today's work,
+    // service calls, tasks, expenses, certificates) follow the name list, so put the scanned person in it.
+    const sel = document.getElementById('empSelect');
+    if(!syncing && empId && sel && sel.value !== empId && Array.from(sel.options).some(o => o.value === empId)){
+      syncing = true;
+      try{ sel.value = empId; await onEmployeeChange(); } finally { syncing = false; }
+    }
     return result;
   };
   const originalHide = hideEmployeeCard;
