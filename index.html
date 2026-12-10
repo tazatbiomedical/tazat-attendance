@@ -6557,6 +6557,11 @@ window.tazatTrackerInstall = function(T){
     body.tz-wide .tz-side-card button{background:#fff;color:var(--maroon);border:0;border-radius:999px;padding:8px 14px;font-weight:700;font-size:12.5px;margin:4px 0 0;width:100%;cursor:pointer;}
     body.tz-wide .tz-menu-label.gen{margin-top:12px;}
   }
+  /* Sign out in the top bar while the admin screens are open (easy to reach on phones) */
+  #dbTopOut{display:none;margin-left:auto;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1.5px solid var(--maroon);background:#fff;color:var(--maroon);font-weight:800;font-size:13px;cursor:pointer;width:auto;}
+  #dbTopOut svg{width:16px;height:16px;}
+  body.tz-admin-open #dbTopOut{display:inline-flex;}
+  body.tz-admin-open .appbar .brand-text{display:none;}
 </style>
 <script>
 /* ===== Dashboard add-on: Admin home page, like the approved mockup. Read-only: uses existing server actions. ===== */
@@ -6604,7 +6609,19 @@ window.tazatTrackerInstall = function(T){
     acts.innerHTML = `<button type="button" class="db-btn pri" id="dbNewCall"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New service call</button>
       <button type="button" class="db-btn out" id="dbReport"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Download report</button>`;
     const signOut = head.querySelector('.small-btn');
-    if(signOut){ signOut.innerHTML = 'Sign out'; acts.appendChild(signOut); }
+    if(signOut) signOut.remove();          // moved to the top bar (below)
+    const bar = document.querySelector('.appbar-inner');
+    if(bar){
+      const top = document.createElement('button'); top.type = 'button'; top.id = 'dbTopOut';
+      top.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Sign out';
+      top.onclick = () => adminSignOut();
+      bar.appendChild(top);
+      const watch = () => document.body.classList.toggle('tz-admin-open',
+        $('adminPanel').style.display !== 'none' && $('adminContent').style.display !== 'none');
+      const mo = new MutationObserver(watch);
+      [$('adminPanel'), $('adminContent')].forEach(n => n && mo.observe(n, {attributes: true, attributeFilter: ['style']}));
+      watch();
+    }
     head.appendChild(acts);
     $('dbNewCall').onclick = () => { showAdminSection('calls'); setTimeout(() => { const b = $('scNewBtn'); if(b) b.click(); }, 300); };
     $('dbReport').onclick = go('reports');
