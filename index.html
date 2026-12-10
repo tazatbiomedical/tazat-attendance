@@ -5783,7 +5783,7 @@ window.tazatTrackerInstall = function(T){
       <div class="ct-g2"><div><label for="cEsaRes">Overall test result</label><input id="cEsaRes" value="PASS"></div><div><label for="cVer">Date of verification</label><input id="cVer" value="${esc(now.toLocaleDateString('en-GB', {day:'2-digit', month:'long', year:'numeric'}).toUpperCase())}"></div></div></div>` : '';
     $('cForm').innerHTML = `
       <div class="ct-sec"><h4>Certificate</h4><div class="ct-g2">
-        <div><label for="cf_certNo">Certificate number *</label><input id="cf_certNo" data-tok="certNo" value="${esc(nextCertNo())}"></div>
+        <div><label for="cf_certNo">Certificate number ${S.autoCertNo ? '<small style="font-weight:600;color:var(--muted)">(given when you save)</small>' : '*'}</label><input id="cf_certNo" data-tok="certNo" value="${esc(S.nextCertNo || nextCertNo())}"${S.autoCertNo ? ' readonly tabindex="-1" style="background:#f3f4f6;color:#6b7280" title="The app gives the next free number when you save"' : ''}></div>
         <div><label for="cf_issueDate">Date of issue</label><input id="cf_issueDate" data-tok="issueDate" value="${esc(dmy(now, '.'))}"></div></div>
         <input type="hidden" data-tok="page" value="${esc(t.hasEsa ? '1 of  3' : '1 of 1')}"></div>
       <div class="ct-sec"><h4>Equipment and calibration details</h4><div class="ct-g2">${t.fields.filter(f => !skip.includes(f.token)).map(field).join('')}</div></div>
@@ -5962,11 +5962,45 @@ window.tazatTrackerInstall = function(T){
     <p class="card-sub">Mark an invoice Paid to make the official certificates for its machines. PDFs are saved in Drive: TAZAT Certificates / Year / Customer.</p>
     <div class="fd-chips" id="ctTabs"><button type="button" class="on" data-t="inv">Invoices</button><button type="button" data-t="cert">Certificates</button></div>
     <input type="search" id="ctSearch" placeholder="Search number or customer" aria-label="Search" style="margin:0 0 8px">
-    <div id="ctAdminList" class="loading">Loading…</div>`;
+    <div id="ctAdminList" class="loading">Loading…</div>
+    <div class="ct-sec" id="ctSigBox" style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px">
+      <h4 style="margin:0 0 4px">Signature on certificates</h4>
+      <p class="card-sub" style="margin:0 0 8px">Printed above "Calibrated By" on every certificate (provisional and official). Use a clear signature on white paper, or a PNG with a transparent background.</p>
+      <div id="ctSigShow" style="min-height:60px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="card-sub">Loading…</span></div>
+      <input type="file" id="ctSigFile" accept="image/png,image/jpeg" style="display:none">
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="db-btn pri" id="ctSigUp" style="width:auto">Upload signature</button><button type="button" class="db-btn out" id="ctSigDel" style="width:auto;display:none">Remove</button></div>
+    </div>`;
   const fac = document.querySelector('[data-admin-section="facilities"]') || team;
   fac.parentNode.insertBefore(sec, fac.nextSibling);
   let D = null, tabSel = 'inv';
+  // ---- common signature ----
+  async function loadSig(){
+    const r = await apiCall({action:'getCertSignature'});
+    const show = $('ctSigShow');
+    if(!r || !r.success){ show.innerHTML = '<span class="card-sub">Could not load the signature.</span>'; return; }
+    show.innerHTML = r.image ? `<img src="${r.image}" alt="Signature" style="max-height:70px;max-width:240px;border:1px dashed var(--border);border-radius:8px;padding:4px;background:#fff">`
+      : '<span class="card-sub">No signature yet - certificates are printed without one.</span>';
+    $('ctSigDel').style.display = r.image ? '' : 'none';
+    $('ctSigUp').textContent = r.image ? 'Change signature' : 'Upload signature';
+  }
+  // shrink to max 900 px wide, keep PNG transparency
+  function readSig(file){ return new Promise((ok, no) => { const fr = new FileReader(); fr.onerror = no; fr.onload = () => { const im = new Image(); im.onerror = no; im.onload = () => {
+      const k = Math.min(1, 900 / im.width), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      const g = c.getContext('2d'); const png = file.type === 'image/png'; if(!png){ g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+      g.drawImage(im, 0, 0, c.width, c.height); ok(png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', .9)); }; im.src = fr.result; }; fr.readAsDataURL(file); }); }
+  $('ctSigUp').onclick = () => $('ctSigFile').click();
+  $('ctSigFile').onchange = async () => {
+    const f = $('ctSigFile').files[0]; $('ctSigFile').value = ''; if(!f) return;
+    $('ctSigUp').disabled = true; $('ctSigUp').textContent = 'Saving…';
+    try{ const image = await readSig(f); const r = await apiPost({action:'saveCertSignature', image});
+      if(!r || !r.success) alert(err(r)); }
+    catch(e){ alert('Could not read that picture.'); }
+    $('ctSigUp').disabled = false; loadSig();
+  };
+  $('ctSigDel').onclick = async () => { if(!confirm('Remove the signature? New certificates will be printed without it.')) return;
+    const r = await apiCall({action:'removeCertSignature'}); if(!r || !r.success) alert(err(r)); loadSig(); };
   async function loadAdmin(){
+    loadSig();
     const r = await apiCall({action:'getDocsAdmin'});
     if(!r || !r.success){ $('ctAdminList').className = ''; $('ctAdminList').innerHTML = '<div class="fd-empty">Could not load. Check the internet and that you are logged in as admin.</div>'; return; }
     D = r; $('snCerts').textContent = r.invoices.filter(v => v.status !== 'Paid').length || ''; renderAdmin();
@@ -7190,6 +7224,81 @@ window.tazatTrackerInstall = function(T){
     return prevSwitch.apply(this, arguments);
   };
   window.tzShowDashboard = () => switchTab('dash');
+})();
+</script>
+
+<style>
+  /* ===== Admin menu as a side drawer: TAZAT Android app only ===== */
+  #tzMenuBtn{display:none;align-items:center;gap:6px;padding:8px 12px;margin-right:2px;border-radius:12px;border:0;background:var(--brand-soft);color:var(--maroon);font-weight:800;font-size:13px;cursor:pointer;width:auto;}
+  #tzMenuBtn svg{width:20px;height:20px;}
+  body.tz-app.tz-admin-open #tzMenuBtn{display:inline-flex;}
+  body.tz-app.tz-admin-open .appbar .brand-mark{display:none;}
+  #tzDrawerBg{position:fixed;inset:0;z-index:200;background:rgba(17,24,39,.45);opacity:0;pointer-events:none;transition:opacity .2s;}
+  #tzDrawer{position:fixed;top:0;bottom:0;left:0;z-index:201;width:min(84vw,320px);background:#fff;box-shadow:8px 0 28px rgba(16,24,40,.18);
+    transform:translateX(-105%);transition:transform .22s ease;display:flex;flex-direction:column;
+    padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));overflow-y:auto;}
+  body.tz-drawer-open #tzDrawerBg{opacity:1;pointer-events:auto;}
+  body.tz-drawer-open #tzDrawer{transform:none;}
+  body.tz-drawer-open{overflow:hidden;}
+  #tzDrawer .tzd-head{display:flex;align-items:center;justify-content:space-between;margin:0 2px 12px;}
+  #tzDrawer .tzd-head b{font-size:17px;font-weight:800;color:var(--text);}
+  #tzDrawer .tzd-x{width:36px;height:36px;border-radius:50%;border:0;background:#f3f4f6;color:var(--text);font-weight:700;font-size:22px;line-height:1;cursor:pointer;padding:0;}
+  #tzDrawer .db-acts{display:flex;flex-direction:column;gap:8px;margin:0 0 14px;}
+  #tzDrawer .db-acts .db-btn{width:100%;justify-content:center;min-height:44px;}
+  #tzDrawer #adminSubnav{display:flex !important;flex-direction:column;flex-wrap:nowrap;gap:2px;margin:0;padding:0;overflow:visible;position:static;border:0;box-shadow:none;background:none;max-height:none;}
+  #tzDrawer .tz-menu-label{display:block;font-size:11.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);padding:6px 10px;}
+  #tzDrawer .tz-side-card{display:none !important;}
+  #tzDrawer .subnav-btn{position:relative;flex:none;width:100%;display:flex;align-items:center;gap:12px;text-align:left;white-space:normal;
+    padding:11px 12px;border:0;border-radius:12px;background:transparent;color:var(--text);font-size:14.5px;font-weight:700;box-shadow:none;}
+  #tzDrawer .subnav-btn .tz-ic{display:inline-flex;width:20px;height:20px;flex:0 0 auto;color:var(--muted);}
+  #tzDrawer .subnav-btn.active{background:var(--brand-soft);color:var(--maroon);box-shadow:inset 4px 0 0 var(--maroon);}
+  #tzDrawer .subnav-btn.active .tz-ic{color:var(--maroon);}
+  #tzDrawer .subnav-count{margin-left:auto;}
+  /* no sidebar grid in the app (the menu lives in the drawer) */
+  body.tz-app #adminContent{display:block !important;}
+  body.tz-app.tz-admin-open .admin-head .db-acts{display:none;}
+</style>
+<script>
+/* ===== Admin menu drawer (TAZAT Android app only) =====
+   In the app, the sliding row of admin options becomes a side drawer opened with the
+   "Menu" button at the top. "New service call" and "Download report" move into the drawer.
+   Browsers (phone or computer) keep the current layout. */
+(function(){
+  const Cap = window.Capacitor;
+  const isApp = (Cap && typeof Cap.isNativePlatform === 'function' && Cap.isNativePlatform()) || /[?&]app=1\b/.test(location.search);
+  if(!isApp) return;
+  const $ = id => document.getElementById(id);
+  const bar = $('adminSubnav'), appbar = document.querySelector('.appbar-inner');
+  if(!bar || !appbar) return;
+  document.body.classList.add('tz-app');
+
+  const bg = document.createElement('div'); bg.id = 'tzDrawerBg';
+  const dr = document.createElement('nav'); dr.id = 'tzDrawer'; dr.setAttribute('aria-label', 'Admin menu');
+  dr.innerHTML = '<div class="tzd-head"><b>Admin menu</b><button type="button" class="tzd-x" aria-label="Close menu">×</button></div>';
+  document.body.appendChild(bg); document.body.appendChild(dr);
+  const acts = document.querySelector('.admin-head .db-acts');
+  if(acts) dr.appendChild(acts);                      // New service call + Download report
+  dr.appendChild(bar);                                // all admin sections
+
+  const btn = document.createElement('button'); btn.type = 'button'; btn.id = 'tzMenuBtn'; btn.setAttribute('aria-label', 'Open admin menu');
+  btn.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu';
+  appbar.insertBefore(btn, appbar.firstChild);
+
+  // Android Back button closes the drawer (instead of leaving the app)
+  let pushed = false;
+  const isOpen = () => document.body.classList.contains('tz-drawer-open');
+  const open = () => { if(isOpen()) return; document.body.classList.add('tz-drawer-open');
+    try{ history.pushState({tzDrawer: 1}, ''); pushed = true; }catch(e){} };
+  const close = () => { if(!isOpen()) return; document.body.classList.remove('tz-drawer-open');
+    if(pushed){ pushed = false; try{ history.back(); }catch(e){} } };
+  window.addEventListener('popstate', () => { if(pushed){ pushed = false; document.body.classList.remove('tz-drawer-open'); } });
+  btn.onclick = open; bg.onclick = close; dr.querySelector('.tzd-x').onclick = close;
+  dr.addEventListener('click', e => { if(e.target.closest('.subnav-btn, .db-btn')) setTimeout(() => { close(); window.scrollTo(0, 0); }, 60); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') close(); });
+  // leaving Admin closes the drawer
+  new MutationObserver(() => { if(!document.body.classList.contains('tz-admin-open')) close(); })
+    .observe(document.body, {attributes: true, attributeFilter: ['class']});
+  window.tzDrawer = {open, close};
 })();
 </script>
 
