@@ -2260,7 +2260,7 @@ function renderHrList(){
       : pb.end ? `<span class="hr-prob on">${pb.status === 'Extended' ? 'Probation extended' : 'On probation'} till ${hrEsc(hrFormatDate(pb.end))}</span>`
       : `<span class="hr-prob on">On probation · add joining date</span>`;
     return `<button type="button" class="hr-row" data-id="${hrEsc(e.id)}">
-      <span class="hr-av">${hrAvatarInner(e.id, e.name)}</span>
+      <span class="hr-av" data-av="${hrEsc(e.id)}">${hrAvatarInner(e.id, e.name)}</span>
       <span class="hr-main"><b>${hrEsc(e.name)}</b><small>${hrEsc(sub)}</small>${probChip}</span>
       <span class="hr-pct ${cls}" title="Profile completeness">${pct}%</span>
       <span class="hr-chev">›</span>
@@ -2458,7 +2458,7 @@ function hrDecorateCrew(){
       av.className = 'crew-av';
       nameSpan.insertBefore(av, nameSpan.firstChild);
     }
-    av.innerHTML = hrAvatarInner(e.id, e.name);
+    av.setAttribute('data-av', e.id); av.innerHTML = hrAvatarInner(e.id, e.name);
     const item = nameSpan.parentElement;
     const del = item && item.querySelector('.del-btn');
     if(del && !item.querySelector('.role-btn')){
@@ -2604,6 +2604,71 @@ async function saveRoleEditor(){
     msg.textContent = (r && r.error) ? r.error : 'Could not save — check your internet connection.';
   }
 }
+</script>
+
+<style>
+  [data-av]{overflow:hidden;}
+  [data-av] img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;}
+</style>
+<script>
+/* ===== Profile photos in every name circle =====
+   The photos the admin adds in Records are shown instead of initials everywhere
+   (team lists, dashboard, feed, work review, map, shifts, former staff, name card).
+   Server: Speed.gs "getTeamPhotos" sends only the photos (no other HR details),
+   and only the ones that are new or changed since the phone's saved copy. */
+(function(){
+  const KEY = 'tazat_team_photos_v1';
+  const good = ph => /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(ph || '');
+  let store = {sigs: {}, photos: {}};
+  try{ const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if(s && s.photos) store = s; }catch(e){}
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ini = n => String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+  window.tzPhoto = id => { const ph = store.photos[id]; return good(ph) ? ph : ''; };
+  window.tzAvInner = (id, name) => { const ph = tzPhoto(id); return ph ? `<img src="${ph}" alt="">` : esc(ini(name)); };
+
+  // HR add-on: fall back to the team photos (staff phones have no admin HR data)
+  if(typeof hrPhotoOf === 'function'){ const prev = hrPhotoOf; hrPhotoOf = id => prev(id) || tzPhoto(id); }
+
+  // put photos into circles that were drawn before the photos arrived
+  function upgrade(){
+    document.querySelectorAll('[data-av]').forEach(el => {
+      const ph = tzPhoto(el.getAttribute('data-av'));
+      if(ph && !el.querySelector('img')) el.innerHTML = `<img src="${ph}" alt="">`;
+    });
+    const card = document.getElementById('avatarCircle'), id = ((document.getElementById('empCardId') || {}).textContent || '').trim();
+    if(card && id && tzPhoto(id) && !card.querySelector('img')) card.innerHTML = `<img class="av-img" src="${tzPhoto(id)}" alt="">`;
+  }
+  window.tzFacesUpgrade = upgrade;
+  let queued = false;
+  new MutationObserver(() => { if(queued || !Object.keys(store.photos).length) return; queued = true; requestAnimationFrame(() => { queued = false; upgrade(); }); })
+    .observe(document.body, {childList: true, subtree: true});
+
+  let busy = false;
+  async function refresh(){
+    if(busy || typeof apiCall !== 'function' || (typeof apiConfigured === 'function' && !apiConfigured())) return;
+    busy = true;
+    try{
+      const r = await apiCall({action: 'getTeamPhotos', known: JSON.stringify(store.sigs || {})});
+      if(r && r.sigs && r.photos){
+        const next = {sigs: r.sigs, photos: {}};
+        Object.keys(r.sigs).forEach(id => { const ph = r.photos[id] || store.photos[id]; if(good(ph)) next.photos[id] = ph; });
+        store = next;
+        try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){}
+        upgrade();
+      }
+    } finally { busy = false; }
+  }
+  window.tzFacesRefresh = refresh;
+  // after the admin saves a new photo, fetch it
+  if(typeof apiPost === 'function'){
+    const prevPost = apiPost;
+    apiPost = function(body){ const p = prevPost.apply(this, arguments);
+      if(body && body.action === 'saveHrPhoto') Promise.resolve(p).then(() => setTimeout(refresh, 300));
+      return p; };
+  }
+  setTimeout(refresh, 1500);   // after the first screen has loaded
+})();
 </script>
 
 <script>
@@ -2957,7 +3022,7 @@ function whRenderDay(){
     const dayDiff = x.worked - x.required;
     const showHours = x.worked || x.status === 'Working' || x.status === 'Short';
     return `<div class="sh-row">
-      <span class="hr-av">${typeof hrAvatarInner === 'function' ? hrAvatarInner(x.empId, x.empName) : whEsc(getInitials(x.empName))}</span>
+      <span class="hr-av" data-av="${whEsc(x.empId)}">${typeof hrAvatarInner === 'function' ? hrAvatarInner(x.empId, x.empName) : whEsc(getInitials(x.empName))}</span>
       <div class="hr-main">
         <b>${whEsc(x.empName)}</b>
         <small>${showHours ? `Worked <span class="wh-num">${whEsc(whDur(x.worked))}</span> of ${whEsc(whDur(x.required))}` : whEsc(x.empId)}</small>
@@ -4158,7 +4223,7 @@ window.tazatTrackerInstall = function(T){
     }
     list.innerHTML = rows.map(f => `
       <button type="button" class="fm-card" data-id="${esc(f.empId)}">
-        <span class="fm-av">${esc(initials(f.empName))}</span>
+        <span class="fm-av" data-av="${esc(f.empId)}">${typeof tzAvInner === 'function' ? tzAvInner(f.empId, f.empName) : esc(initials(f.empName))}</span>
         <span class="fm-main"><b>${esc(f.empName)} <span style="display:inline;color:#9aa0aa;font-weight:600">(${esc(f.empId)})</span></b>
           <span>${esc(deptLabel(f.department))} · ${f.joiningDate ? esc(niceDate(f.joiningDate)) + ' → ' : 'Left '}${esc(niceDate(f.lastDay))}</span>
           <span class="fm-chips">${chip('ID card', f.idCard)}${chip('Items', f.items)}${chip('Settlement', f.settlement)}</span></span>
@@ -4481,7 +4546,7 @@ window.tazatTrackerInstall = function(T){
       sel.innerHTML = '<option value="">All employees</option>' + list.map(e => `<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.id)})</option>`).join('');
       sel.value = keep;
     }
-    const row = (it, body, side) => `<div class="wr-row"><span class="wr-av">${esc(ini(it.empName))}</span><div class="wr-main">
+    const row = (it, body, side) => `<div class="wr-row"><span class="wr-av" data-av="${esc(it.empId)}">${typeof tzAvInner === 'function' ? tzAvInner(it.empId, it.empName) : esc(ini(it.empName))}</span><div class="wr-main">
       <b>${esc(it.empName)}</b> <span class="wr-meta">· ${esc(it.empId)} · ${esc(niceDay(it.date))}${it.workType ? ' · ' + esc(it.workType) : ''}</span>
       <div class="wr-work">${esc(it.work || '(no work note)')}</div>${body || ''}</div>${side || ''}</div>`;
     const backBox = (id, name) => `<div class="wr-backbox" id="${id}"><textarea placeholder="What should ${esc(String(name).split(' ')[0])} fix or add?"></textarea><div class="wr-acts"><button type="button" class="wr-ok wr-send">Send back with note</button></div></div>`;
@@ -5512,7 +5577,7 @@ window.tazatTrackerInstall = function(T){
       $('fdList').className = '';
       if(!list.length){ $('fdList').innerHTML = '<div class="fd-empty">No visit photos here yet.</div>'; return; }
       $('fdList').innerHTML = list.slice(0, 60).map((p, i) => `<article class="fd-post ${p.hidden ? 'fd-hidden' : ''}">
-        <div class="fd-head"><span class="fd-av">${esc(ini(p.empName))}</span><div><b>${esc(p.empName)}</b><span>${esc(SHORT[p.team] || p.team)} · ${esc(when(p.at))}</span></div></div>
+        <div class="fd-head"><span class="fd-av" data-av="${esc(p.empId)}">${typeof tzAvInner === 'function' ? tzAvInner(p.empId, p.empName) : esc(ini(p.empName))}</span><div><b>${esc(p.empName)}</b><span>${esc(SHORT[p.team] || p.team)} · ${esc(when(p.at))}</span></div></div>
         ${p.photoUrl ? `<a href="${esc(view(p.photoUrl))}" target="_blank" rel="noopener"><img class="fd-img" loading="lazy" src="${esc(thumb(p.photoUrl))}" alt="Visit photo at ${esc(p.place)}"></a>` : ''}
         <div class="fd-body"><div class="fd-place">${esc(p.place || 'Visit')}</div>${p.note ? `<div class="fd-note">${esc(p.note)}</div>` : ''}
           ${p.revisit && F.canRevisits ? `<span class="fd-rv">Revisit · last ${esc(when(p.revisit.at))} by ${esc(p.revisit.by)}</span>` : ''}
@@ -6778,7 +6843,7 @@ window.tazatTrackerInstall = function(T){
     const list = rows.slice().sort((a, b) => (order[a.status] ?? 6) - (order[b.status] ?? 6));
     const dept = {'C1-Calibration': 'C1', 'R2-Rental': 'R2', 'Sales-ClientRelations': 'Sales', 'Accounts': 'Accounts', 'Management': 'Management'};
     $('dbTeam').innerHTML = list.length ? list.slice(0, 5).map(r => { const b = st[r.status] || ['neutral', r.status || '—'];
-      return `<div class="db-row"><span class="db-av">${esc(initials(r.empName))}</span><div class="m"><div class="db-strong">${esc(r.empName)}</div><div class="db-cap">${esc(dept[r.department] || r.department || '')}${r.firstIn ? ' · in ' + esc(r.firstIn) : ''}</div></div><span class="db-badge ${b[0]}">${esc(b[1])}</span></div>`; }).join('')
+      return `<div class="db-row"><span class="db-av" data-av="${esc(r.empId)}">${typeof tzAvInner === 'function' ? tzAvInner(r.empId, r.empName) : esc(initials(r.empName))}</span><div class="m"><div class="db-strong">${esc(r.empName)}</div><div class="db-cap">${esc(dept[r.department] || r.department || '')}${r.firstIn ? ' · in ' + esc(r.firstIn) : ''}</div></div><span class="db-badge ${b[0]}">${esc(b[1])}</span></div>`; }).join('')
       : '<div class="db-empty">No attendance yet today.</div>';
     $('dbTeamAll').textContent = `All ${rows.length || staff} →`;
   }
