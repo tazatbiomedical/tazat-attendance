@@ -7071,7 +7071,7 @@ window.tazatTrackerInstall = function(T){
   @media (min-width:1024px){
     body.tz-wide .page{max-width:1320px;}
     body.tz-wide .appbar-inner{max-width:1320px;}
-    body.tz-wide #adminContent{display:grid !important;grid-template-columns:248px minmax(0,1fr);column-gap:24px;align-items:start;}
+    body.tz-wide #adminContent:not([style*="none"]){display:grid !important;grid-template-columns:248px minmax(0,1fr);column-gap:24px;align-items:start;}
     body.tz-wide #adminContent > *:not(#adminSubnav){grid-column:2;}
     body.tz-wide #adminSubnav{
       grid-column:1;grid-row:1 / span 80;position:sticky;top:calc(124px + var(--tz-top));
@@ -7255,7 +7255,7 @@ window.tazatTrackerInstall = function(T){
   #tzDrawer .subnav-btn.active .tz-ic{color:var(--maroon);}
   #tzDrawer .subnav-count{margin-left:auto;}
   /* no sidebar grid in the app (the menu lives in the drawer) */
-  body.tz-app #adminContent{display:block !important;}
+  body.tz-app #adminContent:not([style*="none"]){display:block !important;}   /* only after PIN login */
   body.tz-app.tz-admin-open .admin-head .db-acts{display:none;}
 </style>
 <script>
