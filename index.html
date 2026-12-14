@@ -2947,14 +2947,13 @@ async function lvDecide(requestId, decision, btn){
 </script>
 
 <script>
-// Work From Home: one more choice in the punch-in "work type" picker for every team.
-// Accounts and Management had no picker before; they now choose Office Work or Work From Home.
+// Work From Home: extra punch-in choice for the field teams (Calibration, Rental).
+// Teams that have "Office Work" (Sales) or no picker (Accounts, Management) don't get it.
 (function(){
   if(typeof WORK_TYPES !== 'object') return;
-  Object.keys(WORK_TYPES).forEach(function(d){
+  ['C1-Calibration','R2-Rental'].forEach(function(d){
     var l = WORK_TYPES[d];
-    if(l.length === 0) l.push('Office Work');
-    if(l.indexOf('Work From Home') < 0) l.push('Work From Home');
+    if(l && l.indexOf('Work From Home') < 0) l.push('Work From Home');
   });
 })();
 </script>
