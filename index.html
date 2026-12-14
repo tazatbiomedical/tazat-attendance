@@ -7097,6 +7097,63 @@ window.tazatTrackerInstall = function(T){
   load();
 })();
 </script>
+<style>
+  /* Phone check-in like the approved screenshot: name + photo inside the clock box, date chip in the card header. */
+  body:not(.tz-wide) #punchPanel.ph-hasWho #empCard{display:none !important;}
+  .ph-top{display:flex;align-items:center;gap:8px;}
+  .ph-top .t{flex:0 0 auto;margin-left:auto;}
+  .ph-who{display:flex;align-items:center;gap:8px;min-width:0;flex:1;padding:6px 8px;border-radius:12px;background:var(--surface-subtle,#f4f5f8);cursor:pointer;}
+  .ph-who .avatar-circle{width:40px;height:40px;flex:0 0 auto;}
+  .ph-who .emp-card-info{min-width:0;flex:1;}
+  .ph-who .emp-card-greet{font-size:11.5px;color:var(--muted);white-space:nowrap;}
+  .ph-who .emp-card-name{font-size:15px;font-weight:800;line-height:1.2;overflow-wrap:anywhere;}
+  #punchPanel .ph-who .emp-card-name{white-space:normal;overflow:visible;text-overflow:clip;}
+  .ph-who .emp-card-id{background:#fff;border:1px solid var(--border);}
+  .ph-who .emp-card-link{font-size:11px;font-weight:700;color:var(--maroon);margin-left:4px;white-space:nowrap;}
+  .ph-who .emp-card-id{font-size:9.5px;padding:1px 6px;}
+  body:not(.tz-wide) .ph-hasWho .ph-clock .t b{font-size:38px;}
+  .ph-hasWho .ph-clock .t{gap:4px;}
+  body:not(.tz-wide) #punchPanel.ph-hasWho .ph-clock{padding:12px 10px 12px;}
+  body:not(.tz-wide) .ph-clock .t em{display:none;}
+  body.tz-wide .ph-datechip{display:none;}
+  body.tz-wide .ph-who{display:none !important;}
+  .ph-datechip{margin-left:auto;text-align:right;font-size:11px;font-weight:500;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:12px;padding:6px 10px;line-height:1.3;}
+  .ph-datechip b{display:block;font-size:12.5px;color:var(--text);}
+  #punchPanel section.card .card-title.ph-ttl{display:flex;align-items:center;}
+</style>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const emp = $('empCard'), clk = document.querySelector('#punchPanel .ph-clock'), panel = $('punchPanel');
+  if(!emp || !clk || !panel) return;
+  const att = clk.closest('section.card'), ttl = att && att.querySelector('.card-title');
+  const t = clk.querySelector('.t');
+  const top = document.createElement('div'); top.className = 'ph-top';
+  const who = document.createElement('div'); who.className = 'ph-who'; who.title = 'View my profile';
+  who.onclick = () => { if(typeof openMyProfile === 'function') openMyProfile(); };
+  clk.insertBefore(top, t); top.appendChild(who); top.appendChild(t);
+  const chip = document.createElement('div'); chip.className = 'ph-datechip';
+  if(ttl){ ttl.classList.add('ph-ttl'); ttl.appendChild(chip); }
+  function copy(){
+    const on = emp.classList.contains('show');
+    panel.classList.toggle('ph-hasWho', on);
+    who.style.display = on ? '' : 'none';
+    if(on){
+      const c = emp.cloneNode(true);
+      c.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+      const d = c.querySelector('.emp-card-date'); if(d) d.remove();
+      who.innerHTML = ''; while(c.firstChild) who.appendChild(c.firstChild);
+    }
+    const now = new Date();
+    chip.innerHTML = '<b>' + now.toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'}) + '</b>' + now.toLocaleDateString('en-IN', {weekday:'long'});
+  }
+  new MutationObserver(copy).observe(emp, {childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['class','src']});
+  setInterval(copy, 60000);
+  copy();
+  // "This phone is approved" line goes right under the Mark attendance card, as in the screenshot
+  const dv = $('dvOk'); if(dv && att && att.parentNode) att.parentNode.insertBefore(dv, att.nextSibling);
+})();
+</script>
 
 <style>
   /* ===== TAZAT new design (Dec 2026): approved mockup look on the live app.
