@@ -4422,7 +4422,7 @@ window.tazatTrackerInstall = function(T){
       close();
       cache = null;
       if(mode === 'team'){
-        alert(`${emp.name} is marked as left. Their records are under Admin → Former.`);
+        alert(`${emp.name} is marked as left. Their records are under Admin → Former.` + (r.phonesFreed ? `\n\nTheir phone is now free: the next employee can open the app on it and tap "Link this phone".` : ''));
         await loadRoster(); await renderCrewByDept();
       }
       await load();
@@ -6340,6 +6340,9 @@ window.tazatTrackerInstall = function(T){
   .dv-mode b{font-size:14px;display:block;}
   .dv-mode span{font-size:12.5px;color:var(--muted);}
   .dv-h{margin:16px 0 6px;font-size:13px;font-weight:800;}
+  /* approved phone: no barcode scanning, one big Punch button for the phone's owner */
+  body.dv-linked #mobileFlow > label, body.dv-linked #scannerWrap, body.dv-linked #btnStopScan,
+  body.dv-linked #mobileFlow > p:last-of-type{display:none !important;}
 </style>
 <script>
 /* ===== Phone approval login (Devices.gs) =====
@@ -6384,6 +6387,41 @@ window.tazatTrackerInstall = function(T){
       s.value = keep;
     }
     let poll = null;
+    // Phone view normally asks for the ID card barcode. An approved phone already knows who it
+    // belongs to, so the scan button becomes a plain Punch IN / Punch OUT button for that person.
+    const scanBtn = $('btnStartScan');
+    let linkedOn = false;
+    function linkedPhone(on){
+      if(!scanBtn || on === linkedOn) return;
+      linkedOn = on;
+      document.body.classList.toggle('dv-linked', on);
+      if(on){
+        if(typeof stopScan === 'function') try{ stopScan(); }catch(e){}
+        scanBtn.onclick = async () => {
+          if(typeof gpsReady !== 'undefined' && !gpsReady){ alert('Please wait for location to finish loading first.'); return; }
+          scanBtn.disabled = true;
+          try{ await identifyEmployeeAndPunch(me.empId, me.empName); } finally { scanBtn.disabled = false; }
+        };
+        try{ localStorage.setItem('tazat_last_emp', JSON.stringify({empId: me.empId, empName: me.empName})); }catch(e){}
+        if(typeof isMobileDevice === 'function' && isMobileDevice() && typeof restoreMobileSessionDisplay === 'function'){
+          restoreMobileSessionDisplay(me.empId, me.empName).then(() => {
+            const st = $('scanStatus');
+            if(st) st.textContent = st.textContent.replace(/ — scan again to punch (in|out)\./, (m, w) => ' — tap Punch ' + w.toUpperCase() + '.');
+          });
+        }
+      } else {
+        scanBtn.onclick = () => startScan();
+      }
+      if(typeof updateScanButtonColor === 'function') updateScanButtonColor(/OUT/.test(scanBtn.textContent) ? 'OUT' : 'IN');
+    }
+    if(typeof updateScanButtonColor === 'function'){
+      const prevColor = updateScanButtonColor;
+      updateScanButtonColor = function(next){
+        const r = prevColor.apply(this, arguments);
+        if(linkedOn && scanBtn) scanBtn.textContent = next === 'OUT' ? '🔴 Punch OUT' : '🟢 Punch IN';
+        return r;
+      };
+    }
     async function refresh(){
       const was = me.status;
       const r = await apiCall({action:'deviceStatus'});
@@ -6393,6 +6431,7 @@ window.tazatTrackerInstall = function(T){
       if(me.status !== 'Pending' && poll){ clearInterval(poll); poll = null; }
       if(me.status === 'Approved'){
         card.style.display = 'none';
+        linkedPhone(true);
         ok.innerHTML = `<i></i><span>${was === 'Pending' ? '<b>Approved!</b> ' : ''}This phone is approved for <b>${esc(me.empName)}</b> · no PIN needed</span>`; ok.style.display = 'flex';
         const sel = $('empSelect');
         if(sel && sel.value !== me.empId){ sel.value = me.empId; if(sel.value === me.empId) await onEmployeeChange(); }
@@ -6400,6 +6439,7 @@ window.tazatTrackerInstall = function(T){
         return;
       }
       ok.style.display = 'none';
+      linkedPhone(false);
       if($('empSelect')) $('empSelect').disabled = false;
       card.style.display = 'block'; fillNames();
       $('dvWait').style.display = me.status === 'Pending' ? 'block' : 'none';
