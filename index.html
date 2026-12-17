@@ -4449,9 +4449,33 @@ window.tazatTrackerInstall = function(T){
   const prevRender = renderCrewByDept;
   renderCrewByDept = async function(){
     const r = await prevRender.apply(this, arguments);
-    document.querySelectorAll('#crewByDept .del-btn').forEach(b => { b.textContent = 'Mark as left'; });
+    document.querySelectorAll('#crewByDept .del-btn').forEach(b => {
+      b.textContent = 'Mark as left';
+      const m = /deleteEmployee\('([^']+)'\)/.exec(b.getAttribute('onclick') || '');
+      if(!m || b.previousElementSibling && b.previousElementSibling.classList.contains('fm-idbtn')) return;
+      const c = document.createElement('button'); c.type = 'button'; c.className = 'del-btn fm-idbtn'; c.textContent = 'Change ID';
+      c.style.cssText = 'background:#fff;color:var(--maroon,#7a1626);border:1px solid currentColor;margin-right:6px;';
+      c.onclick = ev => { ev.stopPropagation(); changeEmpId(m[1]); };
+      b.parentNode.insertBefore(c, b);
+    });
     return r;
   };
+  // Change ID: rewrites the ID in every record (Former.gs fmChangeId)
+  async function changeEmpId(id){
+    const emp = roster.find(e => e.id === id); if(!emp) return;
+    const v = prompt(`New Employee ID for ${emp.name} (now ${id}):`, '');
+    if(v === null) return;
+    const newId = v.trim().toUpperCase();
+    if(!/^[A-Z0-9-]{1,20}$/.test(newId)){ alert('Use only letters, numbers and -'); return; }
+    if(!confirm(`Change ${emp.name}'s ID from ${id} to ${newId}?\n\nThis updates every record: attendance, punches, map points, leave, expenses, tasks, phones and the rest. Their PIN and phone link stay as they are.\n\nTheir ID card needs a new barcode.`)) return;
+    const r = await apiCall({action:'changeEmployeeId', oldId:id, newId});
+    if(!r || !r.success){ alert((r && (r.error || r.message)) || 'Could not change the ID. Check the internet and try again.'); return; }
+    try{ if(localStorage.getItem('tazat_last_emp') === id) localStorage.setItem('tazat_last_emp', newId); }catch(e){}
+    alert(`Done: ${r.empName} is now ${r.newId}.\n${r.total} record entries updated.`);
+    if(typeof loadRoster === 'function') await loadRoster();
+    if(typeof renderCrewByDept === 'function') renderCrewByDept();
+  }
+
   // New employee: refuse an ID that belonged to someone who left
   const prevAdd = addEmployee;
   addEmployee = async function(){
