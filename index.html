@@ -4747,7 +4747,7 @@ window.tazatTrackerInstall = function(T){
     'Dental':'🦷', 'Eye':'👁️', 'Dialysis':'💧', 'Blood bank':'🩸', 'Other':'➕'};
   const SHORT = {'PHC / Health centre':'PHC / Govt centre', 'Govt hospital':'Govt hospital', 'Nursing home':'Nursing home', 'Scan centre':'Scan centre', 'Blood bank':'Blood bank'};
   const TYPES = Object.keys(ICON);
-  const OURS = ['Madurai', 'Sivaganga', 'Dindigul', 'Theni', 'Ramanathapuram', 'Salem', 'Karur', 'Virudhunagar'];
+  const OURS = ['Madurai', 'Sivaganga', 'Dindigul', 'Theni', 'Ramanathapuram', 'Salem', 'Karur', 'Virudhunagar', 'Kanniyakumari'];
   const key = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const km = (a, b, c, d) => { const R = 6371, x = (c - a) * Math.PI / 180, y = (d - b) * Math.PI / 180;
     const h = Math.sin(x / 2) ** 2 + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
@@ -5113,6 +5113,7 @@ window.tazatTrackerInstall = function(T){
           <div><label for="fcD">District *</label><select id="fcD" name="district"><option value="">Choose…</option>${data.districts.map(d => `<option ${v.district === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></div>
           <div><label for="fcA">Area / place</label><input id="fcA" name="area" maxlength="80" value="${esc(v.area || '')}"></div>
           <div><label for="fcP">Pincode</label><input id="fcP" name="pincode" inputmode="numeric" maxlength="6" value="${esc(v.pincode || '')}"></div>
+          <div><label for="fcCl">Class (how often to visit)</label><select id="fcCl" name="cls"><option value="">Automatic${v.cls ? ' (now ' + esc(v.cls) + ')' : ''}</option>${[['A','A · every 30 days'],['B','B · every 60 days'],['C','C · every 90 days']].map(c => `<option value="${c[0]}" ${v.clsSet === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></div>
         </div>
         <label for="fcAd">Address</label><input id="fcAd" name="address" maxlength="200" value="${esc(v.address || '')}">
         <label for="fcC">Contacts (one per line: name, role, phone)</label><textarea id="fcC" name="contacts" placeholder="Dr Ravi, ICU in-charge, +91 98400 00000">${esc(v.contacts || '')}</textarea>
@@ -5125,7 +5126,7 @@ window.tazatTrackerInstall = function(T){
       const fm = e.target, g = n => fm.elements[n];
       const req = {action:'saveFacility', facId: v.facId || '', name: g('name').value.trim(), type: g('type').value, district: g('district').value,
         area: g('area').value.trim(), pincode: g('pincode').value.trim(), address: g('address').value.trim(), contacts: g('contacts').value.trim(),
-        notes: g('notes').value.trim(), keyAccount: g('keyAccount').checked ? 'Yes' : 'No', lat: v.lat || '', lng: v.lng || ''};
+        notes: g('notes').value.trim(), cls: g('cls').value, keyAccount: g('keyAccount').checked ? 'Yes' : 'No', lat: v.lat || '', lng: v.lng || ''};
       if(!req.name || !req.district){ alert('Enter the name and choose the district.'); return; }
       const sb = fm.querySelector('.fc-save'); sb.disabled = true; sb.textContent = 'Saving…';
       const r = await apiCall(req);
@@ -8685,6 +8686,545 @@ window.tazatTrackerInstall = function(T){
   }
   const prevShow = showAdminSection;
   showAdminSection = function(s){ const r = prevShow.apply(this, arguments); if(s === 'followups') loadAdmin(); return r; };
+})();
+</script>
+
+<style>
+  /* ===== My day, requests, head planning, telecaller Calls tab (Work.gs) ===== */
+  .md-card{display:none;}
+  .md-sec{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:14px 0 6px;}
+  .md-it{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--border);}
+  .md-it:first-of-type{border-top:0;}
+  .md-n{flex:0 0 26px;height:26px;border-radius:50%;background:var(--brand-soft,#fbf3f4);color:var(--maroon);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;}
+  .md-n.done{background:#e8f6ee;color:#127a3a;}
+  .md-n.miss{background:#fdecec;color:#b3261e;}
+  .md-b{flex:1;min-width:0;}
+  .md-b b{display:block;font-size:14.5px;}
+  .md-b small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px;}
+  .md-tag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 8px;margin-right:4px;vertical-align:1px;background:#f1f2f5;color:#444;}
+  .md-tag.u{background:#fdecec;color:#b3261e;} .md-tag.ok{background:#e8f6ee;color:#127a3a;} .md-tag.w{background:#fff4d6;color:#8a5a00;}
+  .md-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+  .md-acts button,.md-acts a{width:auto;margin:0;padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:#fff;color:inherit;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;text-decoration:none;}
+  .md-acts .go{background:var(--maroon);border-color:var(--maroon);color:#fff;}
+  .md-tg{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;}
+  .md-tg div{border:1px solid var(--border);border-radius:12px;padding:8px 10px;}
+  .md-tg b{display:block;font-size:18px;} .md-tg span{font-size:11.5px;color:var(--muted);}
+  .md-tg .green{border-color:#9bd3b0;background:#f2fbf5;} .md-tg .amber{border-color:#f0c36d;background:#fffaf0;} .md-tg .red{border-color:#f3a6a1;background:#fff5f4;}
+  .md-bar{height:5px;border-radius:9px;background:#eef0f3;margin-top:5px;overflow:hidden;} .md-bar i{display:block;height:100%;background:var(--maroon);}
+  .md-big{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+  .md-big button{flex:1 1 140px;width:auto;margin:0;padding:12px;border-radius:999px;font:inherit;font-weight:800;cursor:pointer;border:1px solid var(--border);background:#f1f2f5;color:inherit;}
+  .md-big .go{background:var(--maroon);color:#fff;border-color:var(--maroon);}
+  .md-empty{font-size:13px;color:var(--muted);padding:6px 0;}
+  .md-chips{display:flex;gap:6px;flex-wrap:wrap;}
+  .md-chips button{width:auto;margin:0;padding:7px 12px;border-radius:999px;border:1px solid var(--border);background:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:inherit;}
+  .md-chips button.on{background:var(--maroon);border-color:var(--maroon);color:#fff;}
+  .md-sug,.fp-box label.md-sug{display:flex;gap:10px;align-items:flex-start;padding:8px 0;margin:0;border-top:1px solid #f1f2f5;font-size:inherit;font-weight:400;color:inherit;}
+  .md-sug input,.fp-box .md-sug input{width:20px;height:20px;margin:2px 0 0;flex:0 0 auto;accent-color:#7a1626;}
+  .fp-box .md-tbl input{width:64px;}
+  .md-tbl{width:100%;border-collapse:collapse;font-size:13px;}
+  .md-tbl th,.md-tbl td{padding:6px;border-bottom:1px solid var(--border);text-align:left;}
+  .md-tbl input{width:64px;margin:0;padding:6px;}
+  /* Calls tab */
+  .cl-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border);}
+  .cl-row:first-of-type{border-top:0;}
+  .cl-row .md-b{min-width:0;}
+  .cl-call{flex:0 0 auto;width:auto;margin:0;padding:10px 16px;border-radius:999px;border:0;background:#127a3a;color:#fff;font:inherit;font-weight:800;cursor:pointer;text-decoration:none;}
+  .cl-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;}
+  .cl-stats div{border:1px solid var(--border);border-radius:14px;padding:10px;text-align:center;} .cl-stats b{display:block;font-size:22px;} .cl-stats span{font-size:12px;color:var(--muted);}
+  .cl-res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+  .cl-res button{width:auto;margin:0;padding:10px 8px;border-radius:12px;border:1px solid var(--border);background:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:inherit;text-align:left;}
+  .cl-res button.on{border-color:var(--maroon);background:#fbf3f4;color:var(--maroon);box-shadow:inset 0 0 0 1px var(--maroon);}
+</style>
+<script>
+/* ===== My day, requests, head planning, telecaller Calls tab =====
+   - Punch IN: instead of "What are you working on today?", the person sees their day
+     (head's plan, requests, follow-ups; telecaller: call-backs). The work type saved is
+     Field / Telecalling / Office / Work From Home (with reason).
+   - Dashboard "My day" card: today's places in order, Navigate / Log visit / Not done,
+     this week's targets with a reason box, "+ New request", and for heads "Plan my team".
+   - Telecallers (job title has "Tele") get a Calls tab. */
+(function(){
+  if(typeof apiCall !== 'function') return;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const err = r => (r && (r.error || r.message)) || 'Could not save. Check the internet.';
+  const pad = n => String(n).padStart(2, '0');
+  const dkey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const addDays = (k, n) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(k); const d = new Date(+m[1], +m[2] - 1, +m[3] + n); return dkey(d); };
+  const nice = k => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(k || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short'}) : ''; };
+  const maps = f => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(f);
+  const km = (a, b, c, d) => { const R = 6371, x = (c - a) * Math.PI / 180, y = (d - b) * Math.PI / 180; const h = Math.sin(x / 2) ** 2 + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  const OFFICE = 'Office-Administration';
+  function viewer(){
+    const sel = $('empSelect'); if(sel && sel.value) return sel.value;
+    try{ const l = JSON.parse(localStorage.getItem('tazat_last_emp') || 'null'); if(l && l.empId) return l.empId; }catch(e){}
+    return '';
+  }
+  function overlay(html){
+    const ov = document.createElement('div'); ov.className = 'fp-ov';
+    ov.innerHTML = `<div class="fp-box" role="dialog" aria-modal="true">${html}</div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => { if(e.target === ov && !ov.dataset.lock) ov.remove(); });
+    return ov;
+  }
+  const chips = (list, on, attr) => list.map(x => `<button type="button" data-${attr}="${esc(x[0])}" class="${x[0] === on ? 'on' : ''}" aria-pressed="${x[0] === on}">${esc(x[1])}</button>`).join('');
+  function bindChips(root, attr, cb){ root.querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = () => { root.querySelectorAll(`[data-${attr}]`).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); cb(b.dataset[attr]); }); }
+  function itemLine(i){
+    const MAP = {Request:'Request', Task:'Task', 'Follow-up':'Follow-up', Due:'Machines due', Other:'', Moved:'Moved'}; const src = i.src in MAP ? MAP[i.src] : (i.src || '');
+    return `${i.urgent ? '<span class="md-tag u">Urgent</span>' : ''}${src ? `<span class="md-tag">${esc(src)}</span>` : ''}${esc(i.reason || '')}`;
+  }
+  function targetsHtml(list){
+    if(!list || !list.length) return '';
+    return `<div class="md-tg">${list.map(t => `<div class="${t.status}"><b>${t.actual} <span style="font-size:12px;font-weight:600">/ ${t.target}</span></b><span>${esc(t.label)}</span><div class="md-bar"><i style="width:${Math.min(100, Math.round(100 * t.actual / t.target))}%"></i></div></div>`).join('')}</div>`;
+  }
+
+  // ===================== 1. Punch-in: My day instead of the work-type question =====================
+  const oldPick = typeof pickWorkType === 'function' ? pickWorkType : null;
+  if(oldPick){
+    pickWorkType = async function(department){
+      if(department === OFFICE || department === 'Accounts' || department === 'Management') return 'Office';
+      const empId = (typeof pendingPunch !== 'undefined' && pendingPunch && pendingPunch.empId) || viewer();
+      const d = await apiCall({action:'getMyDay', empId});
+      if(!d || !d.success) return oldPick.apply(this, arguments);   // server not updated yet: old question
+      return new Promise(resolve => showStart(d, resolve));
+    };
+  }
+  function nearOffice(d){
+    const c = typeof currentCoords !== 'undefined' && currentCoords && currentCoords.lat ? currentCoords : null;
+    return !!(c && d.office && km(+c.lat, +c.lng, +d.office.lat, +d.office.lng) < 0.3);
+  }
+  function showStart(d, resolve){
+    const tele = d.me.role === 'telesales';
+    const work = [].concat(
+      d.calls.map(c => ({facility:c.facility, reason:(c.priority || '') + ' request: ' + (c.problem || ''), urgent: c.priority === 'Critical' || c.priority === 'High', src:'Request'})),
+      d.items.filter(i => i.status === 'Planned'),
+      d.earlier.map(i => Object.assign({}, i, {src:'Moved', reason:'From ' + nice(i.date) + ': ' + (i.reason || '')})),
+      d.followUps.map(f => ({facility:f.facility, reason:(f.late ? 'Late follow-up: ' : 'Follow-up: ') + (f.what || ''), urgent:f.late, src:'Follow-up'})),
+      d.tasks.filter(t => t.facility).map(t => ({facility:t.facility, reason:t.type + (t.detail ? ': ' + t.detail : ''), src:'Task'})));
+    const has = work.length > 0;
+    const office = nearOffice(d);
+    const ov = overlay(`<h3>My day · ${esc(nice(d.today))}</h3><div class="fp-note">Good ${new Date().getHours() < 12 ? 'morning' : 'afternoon'}, ${esc(d.me.name.split(' ')[0])}.</div>
+      ${tele ? `<div class="cl-stats"><div><b>${d.callsDue || 0}</b><span>call-backs due</span></div><div><b>${d.callsToday || 0}</b><span>calls today</span></div><div><b>${(d.targets.find(t => t.metric === 'calls') || {}).target || '–'}</b><span>calls this week (target)</span></div></div>` : ''}
+      ${d.head ? `<div class="fp-sim" style="margin-top:12px"><b>You lead the team</b>${d.head.inbox ? `${d.head.inbox} new request(s) waiting to assign. ` : ''}${d.head.noPlan.length ? `No plan yet for: ${esc(d.head.noPlan.join(', '))}.` : 'Everyone has a plan today.'}</div>` : ''}
+      ${has ? `<div class="md-sec">Today's work (${work.length})</div>${work.slice(0, 6).map((i, n) => `<div class="md-it"><span class="md-n">${n + 1}</span><div class="md-b"><b>${esc(i.facility)}</b><small>${itemLine(i)}</small></div></div>`).join('')}${work.length > 6 ? `<div class="md-empty">+ ${work.length - 6} more on your Dashboard</div>` : ''}`
+        : tele ? '' : `<div class="md-sec">Where are you working today?</div><div class="md-empty">Your head has not planned your day yet.</div>`}
+      <div id="mdWhere" style="display:${has || tele ? 'none' : 'block'}">
+        <div class="md-chips" style="margin-top:8px">${chips([['field', '🚗 Field'], ['office', '🏢 Office'], ['home', '🏠 Work from home']], has || tele ? '' : office ? 'office' : '', 'w')}</div>
+        <div id="mdFieldBox" style="display:none"><label for="mdFirst">First place today</label><input id="mdFirst" placeholder="Type the hospital / clinic / lab"></div>
+        <div id="mdHomeBox" style="display:none"><label for="mdWhy">Why from home today? (your head sees this)</label><input id="mdWhy" maxlength="80" placeholder="e.g. Preparing quotations, unwell"></div>
+      </div>
+      ${d.targets.length ? `<div class="md-sec">This week (Sat–Fri)</div>${targetsHtml(d.targets)}` : ''}
+      <div class="md-big"><button type="button" class="go" id="mdStart">${tele ? 'Start calling' : has ? 'Start my day' : 'Punch in'}</button></div>
+      ${has || tele ? '<div style="text-align:center;margin-top:10px"><button type="button" id="mdOther" style="all:unset;cursor:pointer;color:var(--maroon);font-weight:700;font-size:13px">Working from the office or home today?</button></div>' : ''}`);
+    ov.dataset.lock = '1';
+    let where = has || tele ? '' : office ? 'office' : '', first = null;
+    const q = id => ov.querySelector('#' + id);
+    const showBoxes = () => { q('mdFieldBox').style.display = where === 'field' ? '' : 'none'; q('mdHomeBox').style.display = where === 'home' ? '' : 'none'; };
+    bindChips(ov, 'w', w => { where = w; showBoxes(); });
+    if(q('mdOther')) q('mdOther').onclick = () => { q('mdWhere').style.display = 'block'; q('mdOther').remove(); };
+    if(typeof tzFacPick === 'function') apiCall({action:'getFacilityPicker'}).then(r => { const L = r && r.facilities || []; tzFacPick(q('mdFirst'), {source: () => L, types: r && r.types, districts: r && r.districts, staffId: () => d.me.id, onPick: f => first = f, onAdded: f => L.push(f)}); });
+    q('mdStart').onclick = () => {
+      let type = tele ? 'Telecalling' : 'Field';
+      if(where === 'office') type = 'Office';
+      if(where === 'home'){ const why = q('mdWhy').value.trim(); if(!why){ alert('Write why you are working from home today.'); return; } type = ('Work From Home – ' + why).slice(0, 80); }
+      if(where === 'field'){ const f = q('mdFirst').value.trim(); if(!f && !has){ alert('Type the first place you are going to.'); return; } if(f) type = ('Field – ' + f).slice(0, 80); }
+      if(!where && !has && !tele){ alert('Choose Field, Office or Work from home.'); return; }
+      ov.remove(); resolve(type);
+      setTimeout(() => { if(typeof tzShowDashboard === 'function' && !tele) tzShowDashboard(); else if(tele) switchTab('calls'); loadCard(); }, 600);
+    };
+  }
+
+  // ===================== 2. Dashboard card: My day =====================
+  const host = $('punchPanel');
+  if(!host) return;
+  const card = document.createElement('div'); card.className = 'card md-card'; card.id = 'mdCard';
+  card.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span><span id="mdTitle">My day</span></div><div id="mdBody" class="loading">Loading…</div>`;
+  host.appendChild(card);
+  const placeTop = () => { const dp = $('dashPanel'); if(dp && card.parentNode === dp){ const after = $('sdEmpty'); if(after && after.nextSibling !== card) dp.insertBefore(card, after.nextSibling); } };
+  let D = null, who = '';
+  async function loadCard(){
+    const id = viewer();
+    who = id;
+    if(!id){ card.style.display = 'none'; return; }
+    const d = await apiCall({action:'getMyDay', empId:id});
+    if(who !== id) return;
+    if(!d || !d.success){ card.style.display = 'none'; return; }
+    D = d; card.style.display = 'block'; placeTop(); render();
+    callsTab(d.me.role === 'telesales');
+  }
+  function render(){
+    const d = D, tele = d.me.role === 'telesales';
+    $('mdTitle').textContent = `My day · ${nice(d.today)}`;
+    const planned = d.items, pend = d.earlier;
+    const row = (i, n, old) => `<div class="md-it"><span class="md-n ${i.status === 'Done' ? 'done' : i.status === 'Not done' ? 'miss' : ''}">${i.status === 'Done' ? '✓' : i.status === 'Not done' ? '✗' : n}</span><div class="md-b"><b>${esc(i.facility)}</b>
+      <small>${old ? `<span class="md-tag w">From ${esc(nice(i.date))}</span>` : ''}${i.status === 'Done' ? '<span class="md-tag ok">Done</span>' : i.status === 'Not done' ? `<span class="md-tag u">Not done: ${esc(i.note)}</span>` : ''}${itemLine(i)}${i.byName ? ` · planned by ${esc(i.byName)}` : ''}</small>
+      ${i.status === 'Planned' ? `<div class="md-acts"><a href="${maps(i.facility)}" target="_blank" rel="noopener">Navigate</a><button type="button" class="go" data-v="${esc(i.planId)}">Log visit</button><button type="button" data-ok="${esc(i.planId)}">Done (no visit)</button><button type="button" data-nd="${esc(i.planId)}">Not done</button></div>` : ''}</div></div>`;
+    const reqs = d.calls.map(c => `<div class="md-it"><span class="md-n">!</span><div class="md-b"><b>${esc(c.facility)}</b><small><span class="md-tag ${c.priority === 'Critical' || c.priority === 'High' ? 'u' : ''}">${esc(c.priority)}</span>${esc(c.problem)} · ${esc(c.status)}</small><div class="md-acts"><a href="${maps(c.facility)}" target="_blank" rel="noopener">Navigate</a></div></div></div>`).join('');
+    const fus = d.followUps.map(f => `<div class="md-it"><span class="md-n ${f.late ? 'miss' : ''}">↻</span><div class="md-b"><b>${esc(f.facility)}</b><small>${f.late ? '<span class="md-tag u">Late</span>' : '<span class="md-tag w">Today</span>'}${esc(f.what || '')}</small><div class="md-acts"><button type="button" class="go" data-vf="${esc(f.facility)}">Log visit</button></div></div></div>`).join('');
+    const behind = d.targets.some(t => t.status === 'red' || t.status === 'amber');
+    $('mdBody').className = '';
+    $('mdBody').innerHTML = `
+      ${d.head ? `<div class="md-big" style="margin-top:0"><button type="button" class="go" id="mdPlan">Plan my team${d.head.inbox ? ` · ${d.head.inbox} new` : ''}</button></div>${d.head.noPlan.length ? `<div class="md-empty">No plan yet today: ${esc(d.head.noPlan.join(', '))}</div>` : ''}` : ''}
+      ${tele ? `<div class="md-big" style="margin-top:0"><button type="button" class="go" id="mdCalls">Open my calls · ${d.callsDue || 0} due</button></div>` : ''}
+      ${planned.length ? `<div class="md-sec">Today's plan</div>${planned.map((i, n) => row(i, n + 1)).join('')}` : (!tele ? `<div class="md-sec">Today's plan</div><div class="md-empty">${d.head ? 'Plan your own day in "Plan my team" too.' : 'Nothing planned by your head yet.'}</div>` : '')}
+      ${pend.length ? `<div class="md-sec">Still pending from earlier</div>${pend.map(i => row(i, '•', true)).join('')}` : ''}
+      ${reqs ? `<div class="md-sec">Requests with you</div>${reqs}` : ''}
+      ${fus ? `<div class="md-sec">Follow-ups due</div>${fus}` : ''}
+      ${d.targets.length ? `<div class="md-sec">This week · ${esc(nice(d.week.from))} – ${esc(nice(d.week.to))}</div>${targetsHtml(d.targets)}
+        ${behind || d.week.reason ? `<div class="md-acts" style="margin-top:8px"><button type="button" id="mdWhy">${d.week.reason ? 'Edit my reason' : 'Behind? Give the reason for Friday'}</button></div>${d.week.reason ? `<div class="md-empty">Your reason: ${esc(d.week.reason)}</div>` : ''}` : ''}` : ''}
+      <div class="md-big"><button type="button" id="mdReq">+ New request (calibration / service / rental)</button></div>`;
+    const B = $('mdBody');
+    B.querySelectorAll('[data-v]').forEach(b => b.onclick = () => logVisit(d.items.concat(d.earlier).find(i => i.planId === b.dataset.v).facility));
+    B.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => logVisit(b.dataset.vf));
+    B.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => {
+      const note = prompt('What was done? (optional)', '') ; if(note === null) return;
+      const r = await apiCall({action:'planUpdate', empId:who, planId:b.dataset.ok, what:'done', note}); if(!r || !r.success){ alert(err(r)); return; } loadCard(); });
+    B.querySelectorAll('[data-nd]').forEach(b => b.onclick = async () => {
+      const note = prompt('Why could it not be done today? It moves to tomorrow.', ''); if(note === null) return;
+      if(!note.trim()){ alert('Write the reason.'); return; }
+      const r = await apiCall({action:'planUpdate', empId:who, planId:b.dataset.nd, what:'notdone', note}); if(!r || !r.success){ alert(err(r)); return; } loadCard(); });
+    if($('mdWhy')) $('mdWhy').onclick = async () => {
+      const t = prompt('Why are you behind this week? Your head and the admin see this before Friday\'s meeting.', d.week.reason || ''); if(t === null) return;
+      const r = await apiCall({action:'giveWeekReason', empId:who, reason:t}); if(!r || !r.success){ alert(err(r)); return; } loadCard(); };
+    $('mdReq').onclick = () => newRequest(d);
+    if($('mdPlan')) $('mdPlan').onclick = () => planTeam(d);
+    if($('mdCalls')) $('mdCalls').onclick = () => switchTab('calls');
+  }
+  function logVisit(name){
+    const open = Array.from(document.querySelectorAll('button')).find(b => /Log a Hospital Visit/i.test(b.textContent));
+    if(!open){ alert('Open Log a Hospital Visit on your Dashboard.'); return; }
+    open.click();
+    setTimeout(() => { const n = $('visitHospitalName'); if(n){ n.value = name; n.dispatchEvent(new Event('input')); n.blur(); n.scrollIntoView({block:'center'}); } }, 400);
+  }
+  const prevChange = typeof onEmployeeChange === 'function' ? onEmployeeChange : null;
+  if(prevChange){
+    onEmployeeChange = async function(){ const r = await prevChange.apply(this, arguments); loadCard(); return r; };
+  }
+  window.tzMyDayRefresh = loadCard;
+  setTimeout(loadCard, 1500);
+
+  // ===================== 3. New request (anyone) =====================
+  function newRequest(d){
+    const own = {'C1-Calibration':['Calibration', 'Service'], 'R2-Rental':['Rental']}[d.me.dept] || [];
+    const ov = overlay(`<h3>New request</h3><div class="fp-note">A customer asked for work? Log it here. It goes to the right team head at once.</div>
+      <label>What do they need? *</label><div class="md-chips" role="group">${chips([['Calibration', '📏 Calibration'], ['Service', '🔧 Service / repair'], ['Rental', '📦 Rental']], '', 'k')}</div>
+      <label for="rqFac">Facility *</label><input id="rqFac" placeholder="Type the hospital / clinic / lab">
+      <label for="rqWhat">Details *</label><input id="rqWhat" maxlength="200" placeholder="e.g. 2 defibrillators due, ventilator needed for 1 month">
+      <label>How urgent?</label><div class="md-chips" role="group">${chips([['Normal', 'Normal'], ['High', 'High (today)'], ['Critical', 'Critical (now)']], 'Normal', 'p')}</div>
+      <div class="fp-g2"><div><label for="rqCon">Who asked</label><input id="rqCon" maxlength="60" placeholder="optional"></div><div><label for="rqPh">Their phone</label><input id="rqPh" maxlength="20" inputmode="tel" placeholder="optional"></div></div>
+      <label id="rqSelfL" style="display:none;gap:8px;align-items:center;font-weight:600;color:inherit"><input type="checkbox" id="rqSelf" style="width:auto"> I will do this job myself</label>
+      <div class="fp-btns"><button type="button" id="rqX">Cancel</button><button type="button" class="go" id="rqGo">Send request</button></div>`);
+    const q = id => ov.querySelector('#' + id);
+    let kind = '', prio = 'Normal', fac = null;
+    bindChips(ov, 'k', k => { kind = k; q('rqSelfL').style.display = own.includes(k) ? 'flex' : 'none'; });
+    bindChips(ov, 'p', p => prio = p);
+    if(typeof tzFacPick === 'function') apiCall({action:'getFacilityPicker'}).then(r => { const L = r && r.facilities || []; tzFacPick(q('rqFac'), {source: () => L, types: r && r.types, districts: r && r.districts, staffId: () => d.me.id, onPick: f => fac = f, onAdded: f => L.push(f)}); });
+    q('rqX').onclick = () => ov.remove();
+    q('rqGo').onclick = async () => {
+      if(!kind){ alert('Choose Calibration, Service or Rental.'); return; }
+      const name = q('rqFac').value.trim(); if(!name){ alert('Type the facility.'); return; }
+      const b = q('rqGo'); b.disabled = true; b.textContent = 'Sending…';
+      const r = await apiCall({action:'newRequest', empId:d.me.id, kind, facility: fac ? fac.name : name, facId: fac ? fac.facId : '', problem:q('rqWhat').value.trim(), priority:prio,
+        contact:q('rqCon').value.trim(), phone:q('rqPh').value.trim(), takeSelf: q('rqSelf').checked ? '1' : ''});
+      b.disabled = false; b.textContent = 'Send request';
+      if(!r || !r.success){ alert(err(r)); return; }
+      ov.remove();
+      alert(r.self ? 'Saved. The job is with you; your head can see it.' : `Sent to the ${r.team} team${r.headName ? ' head, ' + r.headName : ''}.`);
+      loadCard();
+    };
+  }
+
+  // ===================== 4. Head: plan my team =====================
+  async function planTeam(d){
+    let date = d.today, P = null, person = '', tab = 'plan';
+    const ov = overlay(`<h3>Plan my team</h3><div class="md-chips" id="ptTabs" style="margin:8px 0">${chips([['plan', 'Day plan'], ['targets', 'Team targets'], ['other', 'Other team']], 'plan', 't')}</div><div id="ptBody" class="loading">Loading…</div><div class="fp-btns"><button type="button" id="ptX">Close</button></div>`);
+    const q = id => ov.querySelector('#' + id);
+    q('ptX').onclick = () => { ov.remove(); loadCard(); };
+    bindChips(q('ptTabs'), 't', t => { tab = t; show(); });
+    async function load(){ q('ptBody').className = 'loading'; q('ptBody').textContent = 'Loading…'; P = await apiCall({action:'getHeadPlan', empId:d.me.id, date}); show(); }
+    function show(){
+      const B = q('ptBody'); B.className = '';
+      if(!P || !P.success){ B.innerHTML = `<div class="md-empty">${esc(err(P))}</div>`; return; }
+      if(tab === 'targets') return targets(B);
+      if(tab === 'other') return other(B);
+      if(!person || !P.crew.some(c => c.id === person)) person = (P.crew.find(c => !c.items.length) || P.crew[0] || {}).id || '';
+      const me = P.crew.find(c => c.id === person) || {items:[]};
+      const roleName = {telesales:'Telecaller', engineer:'Engineer', rep:'Representative', head:'Head', crew:''};
+      const sug = P.suggestions.filter(s => !s.plannedFor);
+      const grp = (src, title) => { const L = sug.filter(s => s.src === src); return L.length ? `<div class="md-sec">${title} (${L.length})</div>` + L.map(s => `<label class="md-sug"><input type="checkbox" data-s="${P.suggestions.indexOf(s)}"><span class="md-b"><b>${esc(s.facility)}</b><small>${s.urgent ? '<span class="md-tag u">Urgent</span>' : ''}${s.unassigned ? '<span class="md-tag w">Not assigned</span>' : s.who ? `<span class="md-tag">With ${esc(s.who)}</span>` : ''}${esc(s.reason)}${s.due ? ' · due ' + esc(nice(s.due)) : ''}</small></span></label>`).join('') : ''; };
+      B.innerHTML = `<div class="fp-g2"><div><label for="ptDate">Day</label><input type="date" id="ptDate" value="${esc(date)}" min="${esc(d.today)}"></div><div><label for="ptWho">Person</label><select id="ptWho">${P.crew.map(c => `<option value="${esc(c.id)}" ${c.id === person ? 'selected' : ''}>${esc(c.name)}${roleName[c.role] ? ' · ' + roleName[c.role] : ''} (${c.items.filter(i => i.status !== 'Removed').length})${c.missed ? ' · ' + c.missed + ' missed' : ''}</option>`).join('')}</select></div></div>
+        <div class="md-sec">${esc((P.crew.find(c => c.id === person) || {}).name || '')}'s plan for ${esc(nice(date))}</div>
+        ${me.items.filter(i => i.status !== 'Removed').length ? me.items.filter(i => i.status !== 'Removed').map((i, n) => `<div class="md-it"><span class="md-n ${i.status === 'Done' ? 'done' : i.status === 'Not done' ? 'miss' : ''}">${i.status === 'Done' ? '✓' : i.status === 'Not done' ? '✗' : n + 1}</span><div class="md-b"><b>${esc(i.facility)}</b><small>${itemLine(i)}${i.status === 'Not done' ? ' · not done: ' + esc(i.note) : ''}</small>${i.status === 'Planned' ? `<div class="md-acts"><button type="button" data-up="${esc(i.planId)}" aria-label="Move up">↑</button><button type="button" data-dn="${esc(i.planId)}" aria-label="Move down">↓</button><button type="button" data-rm="${esc(i.planId)}">Remove</button></div>` : ''}</div></div>`).join('') : '<div class="md-empty">Nothing planned yet.</div>'}
+        <div class="md-sec">Add places</div>
+        ${grp('Request', 'Requests')}${grp('Task', 'Leads and tasks')}${grp('Follow-up', 'Follow-ups')}${grp('Due', 'Machines due (30 days)')}
+        ${sug.length ? '' : '<div class="md-empty">No open requests, leads or due machines. Add any place below.</div>'}
+        <label for="ptOther">Any other place</label><input id="ptOther" placeholder="Type the hospital / clinic / lab">
+        <label for="ptWhyO">Why go there?</label><input id="ptWhyO" maxlength="120" placeholder="e.g. Introduce TAZAT, collect payment">
+        <label style="display:flex;gap:8px;align-items:center;font-weight:600;color:inherit"><input type="checkbox" id="ptUrg" style="width:auto"> Mark the other place urgent</label>
+        <div class="md-big"><button type="button" class="go" id="ptAdd">Add to plan</button></div>`;
+      let other = null;
+      if(typeof tzFacPick === 'function') apiCall({action:'getFacilityPicker'}).then(r => { const L = r && r.facilities || []; tzFacPick(q('ptOther'), {source: () => L, types: r && r.types, districts: r && r.districts, staffId: () => d.me.id, onPick: f => other = f, onAdded: f => L.push(f)}); });
+      q('ptDate').onchange = () => { date = q('ptDate').value || d.today; load(); };
+      q('ptWho').onchange = () => { person = q('ptWho').value; show(); };
+      const act = async (params) => { const r = await apiCall(Object.assign({empId:d.me.id}, params)); if(!r || !r.success){ alert(err(r)); return; } load(); };
+      B.querySelectorAll('[data-up]').forEach(b => b.onclick = () => act({action:'headPlanMove', planId:b.dataset.up, dir:-1}));
+      B.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => act({action:'headPlanMove', planId:b.dataset.dn, dir:1}));
+      B.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => act({action:'headPlanRemove', planId:b.dataset.rm}));
+      q('ptAdd').onclick = async () => {
+        const items = Array.from(B.querySelectorAll('[data-s]:checked')).map(x => { const s = P.suggestions[+x.dataset.s]; return {facId:s.facId || '', facility:s.facility, reason:s.reason, urgent:s.urgent, src:s.src, srcId:s.srcId}; });
+        const o = q('ptOther').value.trim();
+        if(o) items.push({facId: other ? other.facId : '', facility: other ? other.name : o, reason:q('ptWhyO').value.trim() || 'Visit', urgent:q('ptUrg').checked, src:'Other'});
+        if(!items.length){ alert('Tick places above or type another place.'); return; }
+        const b = q('ptAdd'); b.disabled = true;
+        const r = await apiCall({action:'headPlanAdd', empId:d.me.id, toEmpId:person, date, items:JSON.stringify(items)});
+        b.disabled = false;
+        if(!r || !r.success){ alert(err(r)); return; }
+        load();
+      };
+    }
+    async function targets(B){
+      B.innerHTML = `<div class="md-chips">${chips([['week', 'This week'], ['month', 'This month']], targets.kind || 'week', 'k')}</div><div id="ptT" class="loading">Loading…</div>`;
+      bindChips(B, 'k', k => { targets.kind = k; targets(B); });
+      const kind = targets.kind || 'week', S = await apiCall({action:'getScorecard', empId:d.me.id, kind});
+      const T = q('ptT'); T.className = '';
+      if(!S || !S.success){ T.innerHTML = `<div class="md-empty">${esc(err(S))}</div>`; return; }
+      const team = S.teams[0], used = S.metrics.filter(m => team.targets[m[0]] || team.shared[m[0]] || team.actual[m[0]]);
+      const show = used.length ? used : S.metrics.slice(0, 4);
+      T.innerHTML = `<div class="fp-note" style="margin:8px 0">${esc(nice(S.period.from))} – ${esc(nice(S.period.to))}. Team target is set by the admin; share it among your crew. ${kind === 'week' ? 'Weekly shares come from the month unless you set them here.' : ''}</div>
+        <div style="overflow-x:auto"><table class="md-tbl"><tr><th>Who</th>${show.map(m => `<th>${esc(m[1])}</th>`).join('')}</tr>
+        <tr style="background:#f7f8fa"><td><b>Team target</b></td>${show.map(m => `<td><b>${team.actual[m[0]]}</b> / ${team.targets[m[0]] || '–'}<br><small style="color:${team.shared[m[0]] === team.targets[m[0]] ? '#127a3a' : '#a15c00'}">shared ${team.shared[m[0]]}</small></td>`).join('')}</tr>
+        ${team.people.map(x => `<tr><td>${esc(x.name)}${x.reason ? `<br><small style="color:var(--muted)">${esc(x.reason)}</small>` : ''}</td>${show.map(m => `<td><input type="number" min="0" inputmode="numeric" data-e="${esc(x.empId)}" data-m="${m[0]}" value="${x.targets[m[0]] || ''}" aria-label="${esc(x.name)} ${esc(m[1])}"><br><small>done ${x.actual[m[0]]}</small></td>`).join('')}</tr>`).join('')}</table></div>
+        <div class="md-big"><button type="button" class="go" id="ptTS">Save shares</button></div>`;
+      q('ptTS').onclick = async () => {
+        const by = {}; T.querySelectorAll('[data-e]').forEach(i => { (by[i.dataset.e] = by[i.dataset.e] || {})[i.dataset.m] = i.value === '' ? 0 : +i.value; });
+        for(const id of Object.keys(by)){ const r = await apiCall({action:'headSetTargets', empId:d.me.id, team:team.dept, forEmpId:id, kind, date:S.period.from, values:JSON.stringify(by[id])}); if(!r || !r.success){ alert(err(r)); return; } }
+        alert('Saved.'); targets(B);
+      };
+    }
+    function other(B){
+      B.innerHTML = `<div class="fp-note" style="margin:8px 0">You can give work only to your own team. Work for another team goes to the admin, who forwards it.</div>
+        <label>For which team?</label><div class="md-chips">${chips(P.teams.map(t => [t, t]), '', 'o')}</div>
+        <label for="otWhat">What should they do? *</label><input id="otWhat" maxlength="300" placeholder="e.g. Apollo needs a rental ventilator for 2 weeks">
+        <label for="otFac">Facility</label><input id="otFac" placeholder="Type the hospital / clinic / lab">
+        <label for="otDue">By when</label><input type="date" id="otDue" value="${esc(addDays(d.today, 2))}" min="${esc(d.today)}">
+        <div class="md-big"><button type="button" class="go" id="otGo">Send to admin</button></div>`;
+      let to = '', f = null;
+      bindChips(B, 'o', t => to = t);
+      if(typeof tzFacPick === 'function') apiCall({action:'getFacilityPicker'}).then(r => { const L = r && r.facilities || []; tzFacPick(q('otFac'), {source: () => L, types: r && r.types, districts: r && r.districts, staffId: () => d.me.id, onPick: x => f = x, onAdded: x => L.push(x)}); });
+      q('otGo').onclick = async () => {
+        if(!to){ alert('Choose the team.'); return; }
+        const r = await apiCall({action:'headSendOther', empId:d.me.id, toTeam:to, detail:q('otWhat').value.trim(), facility: f ? f.name : q('otFac').value.trim(), facId: f ? f.facId : '', dueDate:q('otDue').value});
+        if(!r || !r.success){ alert(err(r)); return; }
+        alert('Sent to the admin.'); tab = 'plan'; q('ptTabs').querySelector('[data-t="plan"]').click();
+      };
+    }
+    load();
+  }
+
+  // ===================== 5. Calls tab (telecallers) =====================
+  const nav = document.querySelector('nav.tabs'), page = document.querySelector('main.page');
+  let ctab = null, cpanel = null, C = null;
+  function callsTab(on){
+    if(!nav || !page) return;
+    if(!ctab){
+      ctab = document.createElement('div'); ctab.className = 'tab'; ctab.id = 'tabCalls'; ctab.style.display = 'none';
+      ctab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>Calls</span>';
+      ctab.onclick = () => switchTab('calls');
+      nav.insertBefore(ctab, $('tabDash') ? $('tabDash').nextSibling : $('tabAdmin'));
+      cpanel = document.createElement('div'); cpanel.className = 'panel'; cpanel.id = 'callsPanel'; cpanel.style.display = 'none';
+      cpanel.innerHTML = `<div class="card"><div class="card-title"><span class="ic">📞</span>My calls</div><p class="card-sub" id="clSub">Call-backs first, then new places.</p><div class="cl-stats" id="clStats"></div>
+        <div class="md-big"><button type="button" id="clAny">+ Call a place not in the list</button></div></div><div id="clList" class="loading">Loading…</div>`;
+      page.appendChild(cpanel);
+      $('clAny').onclick = () => result({facility:'', phone:''}, true);
+      const prevSwitch = switchTab;
+      switchTab = function(t){
+        ctab.classList.toggle('active', t === 'calls');
+        if(t === 'calls'){
+          ['tabPunch', 'tabFeed', 'tabAdmin', 'tabDash'].forEach(id => $(id) && $(id).classList.remove('active'));
+          ['punchPanel', 'adminPanel', 'feedPanel', 'dashPanel'].forEach(id => { if($(id)) $(id).style.display = 'none'; });
+          cpanel.style.display = 'block';
+          if(typeof stopAdminPolling === 'function') stopAdminPolling();
+          window.scrollTo(0, 0); loadCalls(); return;
+        }
+        cpanel.style.display = 'none';
+        return prevSwitch.apply(this, arguments);
+      };
+    }
+    ctab.style.display = on ? '' : 'none';
+    if(!on && ctab.classList.contains('active')) switchTab('punch');
+  }
+  async function loadCalls(){
+    const id = viewer();
+    $('clList').className = 'loading'; $('clList').textContent = 'Loading…';
+    C = await apiCall({action:'getCallList', empId:id});
+    if(!C || !C.success){ $('clList').className = ''; $('clList').innerHTML = `<div class="card"><div class="md-empty">${esc(err(C))}</div></div>`; return; }
+    const tgt = D && D.targets ? (D.targets.find(t => t.metric === 'calls') || null) : null;
+    $('clStats').innerHTML = `<div><b>${C.counts.today}</b><span>calls today</span></div><div><b>${C.counts.week}${tgt ? ` <span style="font-size:12px;font-weight:600">/ ${tgt.target}</span>` : ''}</b><span>this week</span></div><div><b>${C.counts.leadsToday}</b><span>visits / enquiries today</span></div>`;
+    const row = (x, k, i) => `<div class="cl-row"><div class="md-b"><b>${esc(x.facility)}</b><small>${x.cls ? `<span class="md-tag">Class ${esc(x.cls)}</span>` : ''}${esc([x.type, x.area, x.district].filter(Boolean).join(' · '))}${x.lastResult ? `<br>Last: ${esc(x.lastResult)}${x.lastNote ? ' – ' + esc(x.lastNote) : ''} · ${esc(nice(x.lastAt))}${x.lastBy ? ' by ' + esc(x.lastBy) : ''}` : ''}${x.attempt ? ` · try ${x.attempt + 1}` : ''}</small></div>
+      ${x.phone ? `<a class="cl-call" href="tel:${esc(String(x.phone).replace(/[^\d+]/g, ''))}" data-${k}="${i}">Call</a>` : ''}<button type="button" class="md-chips" style="all:unset;cursor:pointer;color:var(--maroon);font-weight:800;font-size:13px;padding:6px" data-r${k}="${i}">Result</button></div>`;
+    const todays = C.todays.map(c => `<div class="cl-row"><div class="md-b"><b>${esc(c.facility)}</b><small><span class="md-tag ${c.result === 'Wants a visit' || c.result === 'Enquiry' ? 'ok' : ''}">${esc(c.result)}</span>${esc(c.note || '')}${c.nextDate ? ' · next call ' + esc(nice(c.nextDate)) : ''}</small></div></div>`).join('');
+    $('clList').className = '';
+    $('clList').innerHTML = `<div class="card"><div class="md-sec" style="margin-top:0">Call-backs due (${C.due.length})</div>${C.due.length ? C.due.map((x, i) => row(x, 'd', i)).join('') : '<div class="md-empty">No call-backs due today.</div>'}</div>
+      <div class="card"><div class="md-sec" style="margin-top:0">New places to call (${C.freshLeft})</div>${C.fresh.length ? C.fresh.map((x, i) => row(x, 'f', i)).join('') : '<div class="md-empty">No new places with a phone number. Add numbers in Facilities.</div>'}</div>
+      ${todays ? `<div class="card"><div class="md-sec" style="margin-top:0">Done today (${C.todays.length})</div>${todays}</div>` : ''}`;
+    // After tapping Call, ask the result when she comes back to the app.
+    $('clList').querySelectorAll('a.cl-call').forEach(a => a.addEventListener('click', () => {
+      const x = a.dataset.d !== undefined ? C.due[+a.dataset.d] : C.fresh[+a.dataset.f];
+      const back = () => { if(document.visibilityState === 'visible'){ document.removeEventListener('visibilitychange', back); setTimeout(() => result(x), 300); } };
+      document.addEventListener('visibilitychange', back);
+      setTimeout(() => { if(document.visibilityState === 'visible'){ document.removeEventListener('visibilitychange', back); result(x); } }, 2500);
+    }));
+    $('clList').querySelectorAll('[data-rd]').forEach(b => b.onclick = () => result(C.due[+b.dataset.rd]));
+    $('clList').querySelectorAll('[data-rf]').forEach(b => b.onclick = () => result(C.fresh[+b.dataset.rf]));
+  }
+  function result(x, free){
+    if(document.querySelector('.fp-ov.cl')) return;
+    const today = C ? C.today : dkey(new Date());
+    const ov = overlay(`<h3>${free ? 'Log a call' : esc(x.facility)}</h3>${free ? '' : `<div class="fp-note">${esc(x.phone || '')}</div>`}
+      ${free ? '<label for="crFac">Hospital / clinic / lab *</label><input id="crFac" placeholder="Type the name">' : ''}
+      <label>Result *</label><div class="cl-res" role="radiogroup">${(C ? C.results : ['Not connected', 'Will call us', 'Not needed', 'Call back', 'Wants a visit', 'Enquiry', 'Wrong number']).map(r => `<button type="button" role="radio" aria-checked="false" data-r="${esc(r)}">${{'Not connected':'📵 ', 'Will call us':'🕐 ', 'Not needed':'❌ ', 'Call back':'📅 ', 'Wants a visit':'📍 ', 'Enquiry':'💬 ', 'Wrong number':'🚫 '}[r] || ''}${esc(r)}</button>`).join('')}</div>
+      <div id="crDateBox" style="display:none"><label for="crDate" id="crDateL">Date</label><input type="date" id="crDate" min="${esc(today)}" value="${esc(addDays(today, 1))}"></div>
+      <div id="crTeamBox" style="display:none"><label>For which team?</label><div class="md-chips">${chips([['Calibration', 'Calibration'], ['Rental', 'Rental']], '', 'tm')}</div></div>
+      <label for="crPh">Number used</label><input id="crPh" inputmode="tel" maxlength="20" value="${esc(x.phone || '')}">
+      <label for="crNote">Note</label><input id="crNote" maxlength="200" placeholder="e.g. Spoke to biomedical in-charge Mr Ravi">
+      <div class="fp-btns"><button type="button" id="crX">Cancel</button><button type="button" class="go" id="crGo">Save</button></div>`);
+    ov.classList.add('cl');
+    const q = id => ov.querySelector('#' + id);
+    let res = '', team = '', fac = free ? null : x;
+    ov.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+      res = b.dataset.r; ov.querySelectorAll('[data-r]').forEach(y => { y.classList.toggle('on', y === b); y.setAttribute('aria-checked', y === b); });
+      q('crDateBox').style.display = res === 'Call back' || res === 'Wants a visit' ? '' : 'none';
+      q('crDateL').textContent = res === 'Call back' ? 'Call back on' : 'Visit on (the date they asked)';
+      q('crTeamBox').style.display = res === 'Wants a visit' || res === 'Enquiry' ? '' : 'none';
+    });
+    bindChips(ov, 'tm', t => team = t);
+    if(free && typeof tzFacPick === 'function') apiCall({action:'getFacilityPicker'}).then(r => { const L = r && r.facilities || []; tzFacPick(q('crFac'), {source: () => L, types: r && r.types, districts: r && r.districts, staffId: viewer, onPick: f => fac = f ? {facId:f.facId, facility:f.name} : null, onAdded: f => L.push(f)}); });
+    q('crX').onclick = () => ov.remove();
+    q('crGo').onclick = async () => {
+      if(!res){ alert('Choose the result.'); return; }
+      const name = free ? (fac ? fac.facility : q('crFac').value.trim()) : x.facility;
+      if(!name){ alert('Type the hospital name.'); return; }
+      const b = q('crGo'); b.disabled = true; b.textContent = 'Saving…';
+      const r = await apiCall({action:'logCall', empId:viewer(), facId: fac ? fac.facId || '' : '', facility:name, result:res, nextDate: q('crDateBox').style.display === 'none' ? '' : q('crDate').value,
+        forTeam:team, phone:q('crPh').value.trim(), note:q('crNote').value.trim(), district: x.district || ''});
+      b.disabled = false; b.textContent = 'Save';
+      if(!r || !r.success){ alert(err(r)); return; }
+      ov.remove();
+      if(r.taskId) alert(`Sent to ${r.headName ? r.headName + ' (team head)' : 'the team head'} to plan the visit.`);
+      loadCalls(); if(D) loadCard();
+    };
+  }
+})();
+</script>
+
+<style>
+  /* ===== Admin > Targets & meeting (Work.gs) ===== */
+  .tg-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 12px;}
+  .tg-bar button{width:auto;margin:0;padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:inherit;}
+  .tg-bar button.on{background:var(--maroon);border-color:var(--maroon);color:#fff;}
+  .tg-team{border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:12px;overflow-x:auto;}
+  .tg-team h4{margin:0 0 6px;font-size:15px;}
+  .tg-tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:640px;}
+  .tg-tbl th,.tg-tbl td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;}
+  .tg-tbl th{font-size:11.5px;color:var(--muted);font-weight:800;}
+  .tg-tbl input{width:66px;margin:0;padding:6px;}
+  .tg-c{font-weight:800;} .tg-c.green{color:#127a3a;} .tg-c.amber{color:#a15c00;} .tg-c.red{color:#b3261e;}
+  .tg-sm{font-size:11.5px;color:var(--muted);}
+  .tg-cover{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;}
+  .tg-cover div{border:1px solid var(--border);border-radius:14px;padding:10px;} .tg-cover b{font-size:20px;display:block;}
+  .tg-ib{border-top:1px solid var(--border);padding:10px 0;display:flex;flex-direction:column;gap:6px;}
+  .tg-ib .acts{display:flex;gap:6px;flex-wrap:wrap;}
+  .tg-ib select{width:auto;flex:1 1 180px;margin:0;padding:8px;}
+  .tg-ib button{width:auto;margin:0;padding:8px 14px;border-radius:999px;border:0;background:var(--maroon);color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;}
+</style>
+<script>
+/* ===== Admin > Targets & meeting =====
+   Team targets (month / week, no money), progress counted from what people record, reasons
+   for being behind, A/B/C coverage, work heads sent for another team (forward it), and the
+   office location used for "Office" at punch-in. */
+(function(){
+  const bar = document.getElementById('adminSubnav'), team = document.querySelector('[data-admin-section="team"]');
+  if(!bar || !team || typeof apiCall !== 'function') return;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const err = r => (r && (r.error || r.message)) || 'Could not save. Check the internet.';
+  const nice = k => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(k || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short'}) : ''; };
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'subnav-btn'; btn.setAttribute('data-sec', 'targets');
+  btn.innerHTML = 'Targets &amp; meeting<span class="subnav-count" id="snTg"></span>';
+  btn.onclick = () => showAdminSection('targets');
+  const after = bar.querySelector('[data-sec="tasks"]') || bar.querySelector('[data-sec="team"]');
+  after.parentNode.insertBefore(btn, after.nextSibling);
+  const sec = document.createElement('section');
+  sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'targets');
+  sec.innerHTML = `<div class="card-title"><span class="ic">🎯</span>Targets &amp; Friday meeting</div>
+    <p class="card-sub">Set each team's target; the head shares it among the crew. Progress is counted from visits, calls, requests and new places. Weeks run Saturday to Friday.</p>
+    <div class="tg-bar" id="tgKind"><button type="button" data-k="week" class="on">This week</button><button type="button" data-k="month">This month</button><button type="button" data-k="prev">Last week</button></div>
+    <div id="tgInbox"></div>
+    <div id="tgBody" class="loading">Loading…</div>
+    <div class="tg-bar"><button type="button" id="tgOffice">📍 Set office location (I'm at the office now)</button></div>`;
+  team.parentNode.insertBefore(sec, team.nextSibling);
+  let kind = 'week', S = null;
+  $('tgKind').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k; $('tgKind').querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b)); load(); });
+  $('tgOffice').onclick = () => {
+    if(!navigator.geolocation){ alert('Location is not available on this device.'); return; }
+    navigator.geolocation.getCurrentPosition(async p => {
+      const r = await apiCall({action:'setOfficeLoc', lat:p.coords.latitude, lng:p.coords.longitude});
+      alert(r && r.success ? 'Office location saved. Staff punching in within 300 m are marked Office.' : err(r));
+    }, () => alert('Could not get your location. Turn on GPS and allow location.'), {enableHighAccuracy:true, timeout:15000});
+  };
+  async function load(){
+    $('tgBody').className = 'loading'; $('tgBody').textContent = 'Loading…';
+    let date = '';
+    if(kind === 'prev'){ const d = new Date(); d.setDate(d.getDate() - 7); date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+    const [sc, ib] = await Promise.all([apiCall({action:'getScorecard', kind: kind === 'month' ? 'month' : 'week', date}), apiCall({action:'getAdminInbox'})]);
+    S = sc; inbox(ib); render();
+  }
+  function cell(t, a, st){ return t ? `<span class="tg-c ${st}">${a}</span> / ${t}` : `<span>${a}</span>`; }
+  function render(){
+    const B = $('tgBody'); B.className = '';
+    if(!S || !S.success){ B.innerHTML = `<div class="tg-sm">${esc(err(S))}${S && /Unknown action/.test(err(S)) ? ' — add Work.gs to Apps Script and deploy a new version.' : ''}</div>`; return; }
+    const M = S.metrics, editable = kind !== 'prev';
+    const cov = S.cover ? `<div class="tg-cover">${['A', 'B', 'C'].map(c => `<div><b>${S.cover[c].covered} / ${S.cover[c].total}</b><span class="tg-sm">Class ${c} visited in the last ${{A:30, B:60, C:90}[c]} days</span></div>`).join('')}</div>` : '';
+    B.innerHTML = `<div class="tg-sm" style="margin-bottom:8px">${esc(nice(S.period.from))} – ${esc(nice(S.period.to))}${kind === 'week' ? ' · weekly targets come from the month unless set here' : ''}</div>${cov}` +
+      S.teams.map(t => `<div class="tg-team"><h4>${esc(t.team)}${t.head ? ` <span class="tg-sm">· head ${esc(t.head.name)}</span>` : ' <span class="tg-sm">· no head yet</span>'}</h4>
+        <table class="tg-tbl"><tr><th>Who</th>${M.map(m => `<th>${esc(m[1])}</th>`).join('')}<th>Reason if behind</th></tr>
+        <tr style="background:#f7f8fa"><td><b>Team target</b></td>${M.map(m => `<td>${editable ? `<input type="number" min="0" inputmode="numeric" data-t="${esc(t.dept)}" data-m="${m[0]}" value="${t.targets[m[0]] || ''}" aria-label="${esc(t.team)} ${esc(m[1])} target">` : ''}<div>${cell(t.targets[m[0]], t.actual[m[0]], t.status[m[0]])}</div>${t.targets[m[0]] ? `<div class="tg-sm">shared ${t.shared[m[0]]}</div>` : ''}</td>`).join('')}<td></td></tr>
+        ${t.people.map(x => { const behind = M.some(m => x.status[m[0]] === 'red' || x.status[m[0]] === 'amber'); return `<tr><td>${esc(x.name)}<div class="tg-sm">${esc(x.title || x.role || '')}</div></td>${M.map(m => `<td>${cell(x.targets[m[0]], x.actual[m[0]], x.status[m[0]])}</td>`).join('')}<td>${x.reason ? esc(x.reason) : behind ? '<span class="tg-c red">no reason yet</span>' : ''}</td></tr>`; }).join('')}
+        </table>${editable ? `<div class="tg-bar"><button type="button" class="on" data-save="${esc(t.dept)}">Save ${esc(t.team)} targets</button></div>` : ''}</div>`).join('');
+    B.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
+      const vals = {}; B.querySelectorAll(`input[data-t="${b.dataset.save}"]`).forEach(i => vals[i.dataset.m] = i.value === '' ? 0 : +i.value);
+      b.disabled = true;
+      const r = await apiCall({action:'setTeamTargets', team:b.dataset.save, kind: kind === 'month' ? 'month' : 'week', date:S.period.from, values:JSON.stringify(vals)});
+      b.disabled = false;
+      if(!r || !r.success){ alert(err(r)); return; }
+      load();
+    });
+  }
+  function inbox(r){
+    const box = $('tgInbox');
+    if(!r || !r.success){ box.innerHTML = ''; $('snTg').textContent = ''; return; }
+    const n = r.tasks.length + r.unassignedRequests.length;
+    $('snTg').textContent = n ? n : '';
+    if(!n){ box.innerHTML = ''; return; }
+    const heads = r.heads || {}, people = r.people || [];
+    const dests = Object.keys(r.teams).map(d => `<option value="dept:${esc(d)}">${esc(r.teams[d])} head${heads[d] ? ' · ' + esc(heads[d].name) : ' (none)'}</option>`).join('') +
+      people.map(p => `<option value="emp:${esc(p.id)}">${esc(p.name)} · ${esc(p.dept)}</option>`).join('');
+    box.innerHTML = `<div class="tg-team" style="border-color:#f0c36d;background:#fffaf0"><h4>Waiting for you (${n})</h4>
+      ${r.tasks.map(t => `<div class="tg-ib"><b>${esc(t.type)}${t.facility ? ' · ' + esc(t.facility) : ''}</b><span class="tg-sm">${esc(t.detail)} · by ${esc(nice(t.dueDate))} · from ${esc(t.givenBy)}</span>
+        <div class="acts"><select data-f="${esc(t.taskId)}" aria-label="Forward to"><option value="">Forward to…</option>${dests}</select><button type="button" data-go="${esc(t.taskId)}">Forward</button></div></div>`).join('')}
+      ${r.unassignedRequests.length ? `<div class="tg-sm" style="margin-top:8px">${r.unassignedRequests.length} customer request(s) not assigned yet: ${r.unassignedRequests.slice(0, 4).map(c => esc(c.facility)).join(', ')}${r.unassignedRequests.length > 4 ? '…' : ''}. The team head assigns these from their phone, or you can in Service calls.</div>` : ''}</div>`;
+    box.querySelectorAll('[data-go]').forEach(b => b.onclick = async () => {
+      const v = box.querySelector(`select[data-f="${b.dataset.go}"]`).value;
+      if(!v){ alert('Choose who gets it.'); return; }
+      const [k, id] = v.split(':');
+      const res = await apiCall(Object.assign({action:'forwardTask', taskId:b.dataset.go}, k === 'dept' ? {dept:id} : {toEmpId:id}));
+      if(!res || !res.success){ alert(err(res)); return; }
+      load();
+    });
+  }
+  const prev = showAdminSection;
+  showAdminSection = function(s){ const r = prev.apply(this, arguments); if(s === 'targets') load(); return r; };
 })();
 </script>
 
