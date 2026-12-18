@@ -5285,11 +5285,13 @@ window.tazatTrackerInstall = function(T){
       <div class="sc-board" id="scBoard"><div class="loading">Loading…</div></div>`;
     team.parentNode.insertBefore(sec, team.nextSibling);
 
-    let D = null;
+    let D = null, loadErr = '';
     async function load(){
       const r = await apiCall({action:'getCalls'});
-      if(!r || !Array.isArray(r.calls)){ $('scBoard').innerHTML = '<div class="sc-empty">Could not load. Check the internet and that you are logged in as admin.</div>'; return; }
-      D = r; render();
+      if(!r || !Array.isArray(r.calls)){
+        loadErr = r && /Unknown action/.test(r.error || '') ? 'The server does not have ServiceCalls.gs yet. In Apps Script add a file named ServiceCalls, paste "9 ServiceCalls.gs.txt", Save, then Deploy > New version.' : 'Could not load. Check the internet and that you are logged in as admin.';
+        $('scBoard').innerHTML = `<div class="sc-empty">${esc(loadErr)}</div>`; return; }
+      loadErr = ''; D = r; render();
     }
     const late = c => open(c) && ((!c.reachedAt && new Date(c.reachBy) < new Date()) || new Date(c.fixBy) < new Date());
     function card(c){
@@ -5340,7 +5342,7 @@ window.tazatTrackerInstall = function(T){
         `<option value="${esc(e.empId)}" ${e.empId === chosen ? 'selected' : ''}>${i === 0 ? '★ ' : ''}${esc(e.name)} · ${esc(e.department.split('-')[0])} · ${e.workingNow ? 'working' : 'not in'}${e.dist != null ? ' · ' + e.dist.toFixed(1) + ' km' : ''} · ${e.openCalls} open</option>`).join('');
     }
     function newCall(){
-      if(!D){ alert('Still loading, please wait a moment.'); return; }
+      if(!D){ alert(loadErr || 'Still loading, please wait a moment.'); if(loadErr) load(); return; }
       let pr = 'Normal';
       const ov = dialog(`<h3>New service call</h3>
         <form id="scForm" novalidate>
