@@ -959,8 +959,7 @@
         <option value="C1-Calibration">C1 — Calibration</option>
         <option value="R2-Rental">R2 — Rental</option>
         <option value="Sales-ClientRelations">Sales / Client Relations</option>
-        <option value="Accounts">Accounts</option>
-        <option value="Management">Management</option>
+        <option value="Office-Administration">Office Administration</option>
       </select>
       <label>Designation (job title)</label>
       <input id="roleDesignation" placeholder="e.g. Senior Field Engineer">
@@ -2154,6 +2153,33 @@ window.onload = async function(){
 </script>
 
 <script>
+// Office Administration (Dec 2026): Accounts + Management are one team now.
+// The original app script lists the old two; this makes every screen use the one name.
+(function(){
+  var OFFICE = 'Office-Administration', OLD = ['Accounts', 'Management'], LABEL = '🏢 Office Administration';
+  if(typeof WORK_TYPES === 'object') WORK_TYPES[OFFICE] = [];
+  if(typeof DEPT_LABELS === 'object'){ DEPT_LABELS[OFFICE] = LABEL; OLD.forEach(function(d){ DEPT_LABELS[d] = LABEL; }); }
+  var sel = document.getElementById('newEmpDept');
+  if(sel){
+    OLD.forEach(function(d){ var o = sel.querySelector('option[value="' + d + '"]'); if(o) o.remove(); });
+    var o = document.createElement('option'); o.value = OFFICE; o.textContent = 'Office Administration'; sel.appendChild(o);
+  }
+  // Admin > Team list: the original only knows the old two names, so show Office people under one heading.
+  if(typeof renderCrewByDept === 'function'){
+    var orig = renderCrewByDept;
+    renderCrewByDept = function(){
+      var keep = (typeof roster !== 'undefined' && roster) ? roster.map(function(e){ return e.department; }) : [];
+      var label = DEPT_LABELS.Management;
+      roster.forEach(function(e){ if(e.department === OFFICE || e.department === 'Accounts') e.department = 'Management'; });
+      DEPT_LABELS.Management = LABEL;
+      try { return orig.apply(this, arguments); }   // runs to the end without waiting, so names are put back right after
+      finally { roster.forEach(function(e, i){ e.department = keep[i]; }); DEPT_LABELS.Management = label; }
+    };
+  }
+})();
+</script>
+
+<script>
 // ============================================================
 // HR RECORDS add-on. Kept separate from the original app script
 // above, which is unchanged. Talks to HR.gs in Apps Script.
@@ -2573,7 +2599,7 @@ function openRoleEditor(empId){
   hrSetAvatar(document.getElementById('roleAvatar'), emp.name, hrPhotoOf(empId));
   document.getElementById('roleName').textContent = emp.name;
   document.getElementById('roleSub').textContent = emp.id + ' · now: ' + hrDeptLabel(emp.department);
-  document.getElementById('roleDept').value = emp.department || 'C1-Calibration';
+  document.getElementById('roleDept').value = (emp.department === 'Accounts' || emp.department === 'Management') ? 'Office-Administration' : (emp.department || 'C1-Calibration');
   document.getElementById('roleDesignation').value = hrProfileFor(empId).designation || '';
   const msg = document.getElementById('roleMsg'); msg.textContent = ''; msg.className = 'hr-msg';
   document.getElementById('roleModal').classList.add('show');
@@ -4159,7 +4185,7 @@ window.tazatTrackerInstall = function(T){
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const REASONS = ['Resigned', 'Terminated', 'Contract ended', 'Absconded', 'Retired', 'Other'];
-  const DEPTS = ['C1-Calibration', 'R2-Rental', 'Sales-ClientRelations', 'Accounts', 'Management'];
+  const DEPTS = ['C1-Calibration', 'R2-Rental', 'Sales-ClientRelations', 'Office-Administration'];
   const deptLabel = d => (typeof DEPT_LABELS !== 'undefined' && DEPT_LABELS[d]) || d || '—';
   const pad = n => String(n).padStart(2, '0');
   const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -5570,7 +5596,7 @@ window.tazatTrackerInstall = function(T){
   const thumb = url => { const id = fileId(url); return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w1000` : url; };
   const view = url => { const id = fileId(url); return id ? `https://drive.google.com/file/d/${id}/view` : url; };
   const when = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('en-IN', {day:'numeric', month:'short', hour:'numeric', minute:'2-digit'}); };
-  const SHORT = {'C1-Calibration':'C1', 'R2-Rental':'R2', 'Sales-ClientRelations':'Sales', 'Accounts':'Accounts', 'Management':'Management'};
+  const SHORT = {'C1-Calibration':'C1', 'R2-Rental':'R2', 'Sales-ClientRelations':'Sales', 'Office-Administration':'Office', 'Accounts':'Office', 'Management':'Office'};
   const err = r => (r && (r.error || r.message)) || 'Could not save. Check the internet.';
 
   // ---------- Feed tab ----------
@@ -6959,7 +6985,7 @@ window.tazatTrackerInstall = function(T){
     const st = {Working: ['green', 'Working'], Done: ['neutral', 'Finished'], Extra: ['green', 'Extra hours'], Short: ['warn', 'Left early'], Absent: ['red', 'Not in'], 'On leave': ['neutral', 'On leave']};
     const order = {Working: 0, Short: 1, Absent: 2, Extra: 3, Done: 4, 'On leave': 5};
     const list = rows.slice().sort((a, b) => (order[a.status] ?? 6) - (order[b.status] ?? 6));
-    const dept = {'C1-Calibration': 'C1', 'R2-Rental': 'R2', 'Sales-ClientRelations': 'Sales', 'Accounts': 'Accounts', 'Management': 'Management'};
+    const dept = {'C1-Calibration': 'C1', 'R2-Rental': 'R2', 'Sales-ClientRelations': 'Sales', 'Office-Administration': 'Office', 'Accounts': 'Office', 'Management': 'Office'};
     $('dbTeam').innerHTML = list.length ? list.slice(0, 5).map(r => { const b = st[r.status] || ['neutral', r.status || '—'];
       return `<div class="db-row"><span class="db-av" data-av="${esc(r.empId)}">${typeof tzAvInner === 'function' ? tzAvInner(r.empId, r.empName) : esc(initials(r.empName))}</span><div class="m"><div class="db-strong">${esc(r.empName)}</div><div class="db-cap">${esc(dept[r.department] || r.department || '')}${r.firstIn ? ' · in ' + esc(r.firstIn) : ''}</div></div><span class="db-badge ${b[0]}">${esc(b[1])}</span></div>`; }).join('')
       : '<div class="db-empty">No attendance yet today.</div>';
