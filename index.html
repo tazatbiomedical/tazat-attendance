@@ -6182,6 +6182,12 @@ window.tazatTrackerInstall = function(T){
   .ac-nums div{flex:1 1 120px;border:1px solid var(--border);border-radius:14px;padding:10px 12px;}
   .ac-nums b{display:block;font-size:20px;font-variant-numeric:tabular-nums;}
   .ac-nums span{font-size:12px;color:var(--muted);font-weight:700;}
+  .ac-nums button{flex:1 1 120px;border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:#fff;text-align:left;font:inherit;color:inherit;cursor:pointer;}
+  .ac-nums button.warn{border-color:#f0c36d;background:#fff8e8;} .ac-nums button.warn b{color:#9a5b00;}
+  .ac-nums button i{display:block;font-style:normal;font-size:12px;color:var(--maroon);font-weight:700;margin-top:2px;}
+  .ac-who{font-size:12.5px;color:var(--muted);margin:-4px 0 10px;}
+  button.ex-tile{text-align:left;font:inherit;color:inherit;cursor:pointer;}
+  .ex-h{scroll-margin-top:90px;}
   .ac-nums div.warn{background:#fff7e6;border-color:#f3d7a1;}
 </style>
 <script>
@@ -6437,8 +6443,8 @@ window.tazatTrackerInstall = function(T){
         <div class="ct-btns">${admin ? '' : '<button type="button" class="ct-go" id="exGive">Give money</button><button type="button" class="ct-alt" id="exBillFor">Add bill for someone</button>'}<button type="button" class="ct-alt" id="exCsv">Download period</button></div>
         <div class="ex-tiles">
           <div class="ex-tile"><div class="l">Money with staff</div><div class="n">${inr(t.withStaff)}</div><div class="l">${t.outstandingPeople ? `<span style="color:#b91c1c">${inr(t.outstanding)} outstanding</span>` : 'nothing late'}</div></div>
-          <div class="ex-tile warn"><div class="l">Bills to check</div><div class="n">${t.waitingCount}</div><div class="l">${inr(t.waiting)}</div></div>
-          <div class="ex-tile"><div class="l">Checked by accounts</div><div class="n">${t.verifiedCount}</div><div class="l">${inr(t.verified)}</div></div>
+          <button type="button" class="ex-tile warn" data-jump="exWait"><div class="l">Bills to check</div><div class="n">${t.waitingCount}</div><div class="l">${inr(t.waiting)} · tap to see ›</div></button>
+          <button type="button" class="ex-tile" data-jump="exVer"><div class="l">Checked by accounts</div><div class="n">${t.verifiedCount}</div><div class="l">${inr(t.verified)} · tap to see ›</div></button>
           <div class="ex-tile"><div class="l">Company to pay</div><div class="n">${inr(t.toPay)}</div><div class="l">approved, more than given</div></div></div>
         ${admin ? '<div class="ex-h">Month-end reports from accounts</div><div id="exRep"></div>' : ''}
         <div class="ex-h">Bills to check <small>${admin ? (D.coordName ? 'by ' + esc(D.coordName) : '') : ''}</small></div><div id="exWait"></div>
@@ -6495,6 +6501,7 @@ window.tazatTrackerInstall = function(T){
     }
     function wire(){
       const q = s => root.querySelectorAll(s);
+      q('[data-jump]').forEach(b => b.onclick = () => { const el = root.querySelector('#' + b.dataset.jump); if(el) (el.previousElementSibling || el).scrollIntoView({behavior:'smooth', block:'start'}); });
       q('[data-ver]').forEach(b => b.onclick = () => verify(b.dataset.ver, 'Verified'));
       q('[data-cut]').forEach(b => b.onclick = () => {
         const x = D.waiting.find(w => w.expId === b.dataset.cut);
@@ -6620,7 +6627,10 @@ window.tazatTrackerInstall = function(T){
     const r = await apiCall({action:'getExpensesAdmin', coordId: id});
     if(!r || !r.success){ $('acNums').innerHTML = `<div><span>${r && r.error === 'ADMIN_LOGIN_REQUIRED' ? 'Use your own approved phone (Link this phone) to open accounts.' : 'Could not load.'}</span></div>`; return; }
     const t = r.totals;
-    $('acNums').innerHTML = `<div class="${t.waitingCount ? 'warn' : ''}"><span>Bills to check</span><b>${t.waitingCount}</b></div><div><span>Money with staff</span><b>${inr(t.withStaff)}</b></div><div><span>Checked, not yet sent</span><b>${t.verifiedCount}</b></div>`;
+    const who = {}; (r.waiting || []).forEach(x => { who[x.empName] = (who[x.empName] || 0) + 1; });
+    $('acNums').innerHTML = `<button type="button" data-go="exWait" class="${t.waitingCount ? 'warn' : ''}"><span>Bills to check</span><b>${t.waitingCount}</b><i>Tap to check ›</i></button><button type="button" data-go="exPeople"><span>Money with staff</span><b>${inr(t.withStaff)}</b><i>See people ›</i></button><button type="button" data-go="exVer"><span>Checked, not yet sent</span><b>${t.verifiedCount}</b><i>Send report ›</i></button>`
+      + (Object.keys(who).length ? `<div class="ac-who" style="flex-basis:100%;border:0;padding:0">Waiting: ${Object.keys(who).map(n => esc(n) + (who[n] > 1 ? ' (' + who[n] + ')' : '')).join(', ')}</div>` : '');
+    $('acNums').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const o = openCoordBook(); o.ready.then(() => { const el = o.root.querySelector('#' + b.dataset.go); if(el) (el.previousElementSibling || el).scrollIntoView({behavior:'smooth', block:'start'}); }); });
   }
   function openCoordBook(){
     const id = ($('empSelect') || {}).value;
@@ -6628,7 +6638,7 @@ window.tazatTrackerInstall = function(T){
     const call = p => apiCall(Object.assign({coordId: id}, p));
     const book = makeBook(ov.querySelector('#acRoot'), 'coord', call, id);
     const x = ov.querySelector('[data-x]'); const close = x.onclick; x.onclick = () => { close(); loadCoordCard(); };
-    return {book, ready: book.load()};
+    return {book, root: ov.querySelector('#acRoot'), ready: book.load()};
   }
 
   // ---------- Admin > Expenses ----------
