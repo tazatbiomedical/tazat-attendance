@@ -4699,6 +4699,179 @@ window.tazatTrackerInstall = function(T){
 </script>
 
 <style>
+  .fp-wrap{position:relative;}
+  .fp-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 12px 32px rgba(20,20,40,.16);max-height:320px;overflow:auto;display:none;}
+  .fp-list.on{display:block;}
+  .fp-row{display:flex;gap:10px;align-items:center;width:100%;margin:0;padding:10px 12px;border:0;border-bottom:1px solid #f1f2f5;background:#fff;text-align:left;font:inherit;color:inherit;cursor:pointer;border-radius:0;}
+  .fp-row:last-child{border-bottom:0;}
+  .fp-row:hover,.fp-row.hi{background:#fbf3f4;}
+  .fp-row .i{font-size:20px;width:26px;text-align:center;flex:0 0 auto;}
+  .fp-row b{display:block;font-size:14px;}
+  .fp-row small{display:block;font-size:12px;color:var(--muted);}
+  .fp-row .nw{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#fff4d6;color:#8a5a00;font-size:10.5px;font-weight:800;vertical-align:1px;}
+  .fp-row.add{color:var(--maroon);font-weight:800;}
+  .fp-picked{font-size:12px;color:var(--muted);margin-top:4px;}
+  .fp-ov{position:fixed;inset:0;z-index:2000;background:rgba(20,20,40,.45);display:flex;align-items:flex-end;justify-content:center;}
+  @media (min-width:700px){.fp-ov{align-items:center;}}
+  .fp-box{background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 18px 22px;}
+  @media (min-width:700px){.fp-box{border-radius:22px;}}
+  .fp-box h3{margin:0 0 4px;font-size:18px;}
+  .fp-box label{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin:12px 0 5px;}
+  .fp-box input,.fp-box select{width:100%;box-sizing:border-box;}
+  .fp-types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+  .fp-types button{margin:0;padding:8px 4px;border:1px solid var(--border);border-radius:12px;background:#fff;font:inherit;font-size:11.5px;font-weight:700;color:var(--text,#1f2430);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.15;}
+  .fp-types button span{font-size:20px;}
+  .fp-types button.on{border-color:var(--maroon);background:#fbf3f4;color:var(--maroon);box-shadow:inset 0 0 0 1px var(--maroon);}
+  .fp-g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .fp-btns{display:flex;gap:8px;margin-top:16px;}
+  .fp-btns button{flex:1;margin:0;padding:12px;border-radius:999px;font:inherit;font-weight:800;cursor:pointer;border:1px solid var(--border);background:#f1f2f5;color:inherit;}
+  .fp-btns .go{background:var(--maroon);color:#fff;border-color:var(--maroon);}
+  .fp-sim{margin-top:12px;padding:12px;border-radius:14px;background:#fff8e8;border:1px solid #f0c36d;}
+  .fp-sim b{display:block;margin-bottom:6px;}
+  .fp-sim .r{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid #f3dfb0;}
+  .fp-sim .r:first-of-type{border-top:0;}
+  .fp-sim .r small{display:block;color:var(--muted);font-size:12px;}
+  .fp-sim .r button{width:auto;margin:0;padding:6px 12px;border-radius:999px;border:1px solid var(--maroon);background:#fff;color:var(--maroon);font-weight:800;cursor:pointer;}
+  .fp-note{font-size:12px;color:var(--muted);margin-top:6px;}
+</style>
+<script>
+/* ===== Facility search box (shared) =====
+   tzFacPick(input, {source, onPick, onAdded, staffId, types, districts})
+   - Type part of a name: matching hospitals / clinics / labs appear (nearest first when the phone has a location).
+   - Not in the list: "+ Add '<name>' as a new facility" opens a short form (type icons, district, area, contact, phone).
+   - The server checks for the same or a similar place (same district or same phone) before saving.
+   - Places added by staff are marked "New" until the admin checks them. */
+(function(){
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ICON = {'Hospital':'🏥', 'Govt hospital':'🏛️', 'PHC / Health centre':'🏘️', 'Clinic':'🩺', 'Nursing home':'🛏️', 'Lab':'🧪', 'Scan centre':'📡',
+    'Dental':'🦷', 'Eye':'👁️', 'Dialysis':'💧', 'Blood bank':'🩸', 'Other':'➕'};
+  const SHORT = {'PHC / Health centre':'PHC / Govt centre', 'Govt hospital':'Govt hospital', 'Nursing home':'Nursing home', 'Scan centre':'Scan centre', 'Blood bank':'Blood bank'};
+  const TYPES = Object.keys(ICON);
+  const OURS = ['Madurai', 'Sivaganga', 'Dindigul', 'Theni', 'Ramanathapuram', 'Salem', 'Karur', 'Virudhunagar'];
+  const key = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const km = (a, b, c, d) => { const R = 6371, x = (c - a) * Math.PI / 180, y = (d - b) * Math.PI / 180;
+    const h = Math.sin(x / 2) ** 2 + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  const here = () => (typeof currentCoords !== 'undefined' && currentCoords && currentCoords.lat) ? currentCoords : null;
+  window.tzFacIcon = t => ICON[t] || '🏥';
+
+  function search(list, q){
+    const words = key(q).split(' ').filter(Boolean), c = here();
+    const scored = [];
+    list.forEach(f => {
+      if(!f || !f.name) return;
+      const n = key(f.name), all = n + ' ' + key(f.area) + ' ' + key(f.district);
+      if(words.length && !words.every(w => all.includes(w))) return;
+      let s = 0;
+      if(words.length){ const q1 = words.join(' '); s = n === q1 ? 0 : n.startsWith(q1) ? 1 : (' ' + n).includes(' ' + words[0]) ? 2 : 3; }
+      const d = c && f.lat && f.lng ? km(+c.lat, +c.lng, +f.lat, +f.lng) : null;
+      if(!words.length && d == null) return;
+      scored.push({f, s, d});
+    });
+    scored.sort((a, b) => a.s - b.s || (a.d == null ? 1e9 : a.d) - (b.d == null ? 1e9 : b.d) || a.f.name.localeCompare(b.f.name));
+    return scored.slice(0, words.length ? 8 : 5);
+  }
+
+  window.tzFacPick = function(input, o){
+    if(input.dataset.fpOn) return input._fp;
+    input.dataset.fpOn = '1';
+    input.setAttribute('autocomplete', 'off'); input.removeAttribute('list');
+    input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'false'); input.setAttribute('aria-autocomplete', 'list');
+    const wrap = document.createElement('div'); wrap.className = 'fp-wrap';
+    input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
+    const box = document.createElement('div'); box.className = 'fp-list'; box.setAttribute('role', 'listbox'); wrap.appendChild(box);
+    const picked = document.createElement('div'); picked.className = 'fp-picked'; wrap.parentNode.insertBefore(picked, wrap.nextSibling);
+    let rows = [], hi = -1, chosen = null;
+    const close = () => { box.classList.remove('on'); input.setAttribute('aria-expanded', 'false'); hi = -1; };
+    function show(){
+      const q = input.value.trim();
+      const res = search(o.source() || [], q);
+      rows = res.map(r => ({f: r.f, d: r.d}));
+      const exact = rows.some(r => key(r.f.name) === key(q));
+      if(q.length >= 3 && !exact) rows.push({add: q});
+      if(!rows.length){ close(); return; }
+      box.innerHTML = rows.map((r, i) => r.add
+        ? `<button type="button" class="fp-row add" role="option" data-i="${i}"><span class="i">＋</span><span><b>Add "${esc(r.add)}" as a new facility</b><small>Not in the list? Add it once, everyone can use it.</small></span></button>`
+        : `<button type="button" class="fp-row" role="option" data-i="${i}"><span class="i">${ICON[r.f.type] || '🏥'}</span><span><b>${esc(r.f.name)}${r.f.check === 'New' ? '<span class="nw">NEW</span>' : ''}</b><small>${esc([r.f.type, r.f.area, r.f.district].filter(Boolean).join(' · '))}${r.d != null ? ' · ' + (r.d < 1 ? Math.round(r.d * 1000) + ' m' : r.d.toFixed(1) + ' km') : ''}</small></span></button>`).join('');
+      box.querySelectorAll('.fp-row').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => choose(+b.dataset.i); });
+      box.classList.add('on'); input.setAttribute('aria-expanded', 'true'); hi = -1;
+    }
+    function pick(f){
+      chosen = f; input.value = f.name; input.dataset.facId = f.facId || '';
+      picked.textContent = f.facId ? `${ICON[f.type] || '🏥'} ${[f.type, f.area, f.district].filter(Boolean).join(' · ')}${f.check === 'New' ? ' · new, not checked yet' : ''}` : '';
+      close(); if(o.onPick) o.onPick(f);
+    }
+    function choose(i){
+      const r = rows[i]; if(!r) return;
+      if(r.add){ close(); addForm(r.add, o, f => { if(o.onAdded) o.onAdded(f); pick(f); }, f => pick(f)); return; }
+      pick(r.f);
+    }
+    input.addEventListener('input', () => { if(chosen && input.value !== chosen.name){ chosen = null; input.dataset.facId = ''; picked.textContent = ''; if(o.onPick) o.onPick(null); } show(); });
+    input.addEventListener('focus', show);
+    input.addEventListener('blur', () => setTimeout(close, 150));
+    input.addEventListener('keydown', e => {
+      if(!box.classList.contains('on')) return;
+      const n = rows.length;
+      if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; box.querySelectorAll('.fp-row').forEach((b, i) => b.classList.toggle('hi', i === hi)); }
+      else if(e.key === 'Enter' && hi >= 0){ e.preventDefault(); choose(hi); }
+      else if(e.key === 'Escape') close();
+    });
+    input._fp = {pick, get chosen(){ return chosen; }, clear(){ chosen = null; input.value = ''; input.dataset.facId = ''; picked.textContent = ''; }};
+    return input._fp;
+  };
+
+  // ---------- the short "new facility" form ----------
+  function addForm(name, o, done, useExisting){
+    const types = (o.types && o.types.length ? o.types : TYPES);
+    const dists = o.districts && o.districts.length ? o.districts : OURS;
+    const ours = OURS.filter(d => dists.includes(d)), rest = dists.filter(d => !OURS.includes(d));
+    const c = here();
+    const ov = document.createElement('div'); ov.className = 'fp-ov';
+    ov.innerHTML = `<div class="fp-box" role="dialog" aria-modal="true" aria-label="New facility">
+      <h3>New facility</h3><div class="fp-note">Only the place itself. Machines are added on the service call or in Facilities.</div>
+      <label for="fpName">Name *</label><input id="fpName" maxlength="100" value="${esc(name)}">
+      <label>Type *</label><div class="fp-types" role="radiogroup" aria-label="Type">${types.map(t => `<button type="button" role="radio" aria-checked="false" data-t="${esc(t)}"><span>${ICON[t] || '🏥'}</span>${esc(SHORT[t] || t)}</button>`).join('')}</div>
+      <div class="fp-g2"><div><label for="fpDist">District *</label><select id="fpDist"><option value="">Choose…</option>${ours.map(d => `<option>${esc(d)}</option>`).join('')}${rest.length ? '<option disabled>──────────</option>' + rest.map(d => `<option>${esc(d)}</option>`).join('') : ''}</select></div>
+        <div><label for="fpArea">Area / town</label><input id="fpArea" maxlength="60" placeholder="e.g. Anna Nagar"></div></div>
+      <div class="fp-g2"><div><label for="fpCon">Contact person</label><input id="fpCon" maxlength="60" placeholder="optional"></div>
+        <div><label for="fpPh">Phone</label><input id="fpPh" maxlength="20" inputmode="tel" placeholder="optional"></div></div>
+      ${c ? `<label style="display:flex;gap:8px;align-items:center;font-weight:600;color:inherit"><input type="checkbox" id="fpGps" style="width:auto" ${o.staffId ? 'checked' : ''}> I am at this place now (save its location)</label>` : ''}
+      <div id="fpSim"></div>
+      <div class="fp-btns"><button type="button" id="fpCancel">Cancel</button><button type="button" class="go" id="fpSave">Save facility</button></div></div>`;
+    document.body.appendChild(ov);
+    const $ = id => ov.querySelector('#' + id);
+    let type = '';
+    ov.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; ov.querySelectorAll('[data-t]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); });
+    const shut = () => ov.remove();
+    $('fpCancel').onclick = shut; ov.onclick = e => { if(e.target === ov) shut(); };
+    async function save(force){
+      const p = {action:'quickAddFacility', name: $('fpName').value.trim(), type, district: $('fpDist').value, area: $('fpArea').value.trim(), contact: $('fpCon').value.trim(), phone: $('fpPh').value.trim()};
+      if(p.name.length < 3){ alert('Type the facility name.'); return; }
+      if(!type){ alert('Choose the type: Hospital, Clinic, Lab…'); return; }
+      if(!p.district){ alert('Choose the district.'); return; }
+      if(c && $('fpGps') && $('fpGps').checked){ p.lat = c.lat; p.lng = c.lng; }
+      const sid = o.staffId ? o.staffId() : ''; if(sid) p.empId = sid;
+      if(force) p.force = '1';
+      const b = $('fpSave'); b.disabled = true; b.textContent = 'Saving…';
+      const r = await apiCall(p);
+      b.disabled = false; b.textContent = 'Save facility';
+      if(r && r.error === 'SIMILAR'){
+        $('fpSim').innerHTML = `<div class="fp-sim"><b>${r.exact ? 'This place is already in the list:' : 'Did you mean one of these?'}</b>${r.similar.map((s, i) => `<div class="r"><span><b style="margin:0">${ICON[s.type] || '🏥'} ${esc(s.name)}</b><small>${esc([s.type, s.area, s.district].filter(Boolean).join(' · '))} · ${esc(s.why)}</small></span><button type="button" data-u="${i}">Use this</button></div>`).join('')}
+          ${r.exact ? '' : '<div class="r" style="justify-content:flex-end"><button type="button" id="fpForce" style="border-color:var(--border);color:inherit">No, it is a new place – save</button></div>'}</div>`;
+        $('fpSim').querySelectorAll('[data-u]').forEach(x => x.onclick = () => { const s = r.similar[+x.dataset.u]; shut(); useExisting(Object.assign({}, (o.source() || []).find(f => f.facId === s.facId) || {}, s)); });
+        if($('fpForce')) $('fpForce').onclick = () => save(true);
+        $('fpSim').scrollIntoView({block:'nearest'});
+        return;
+      }
+      if(!r || !r.success){ alert((r && (r.message || r.error)) || 'Could not save. Check the internet.'); return; }
+      shut(); done(r.facility);
+    }
+    $('fpSave').onclick = () => save(false);
+    setTimeout(() => $('fpName').focus(), 50);
+  }
+})();
+</script>
+
+<style>
   .fc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0;}
   @media (max-width:560px){.fc-stats{grid-template-columns:repeat(2,minmax(0,1fr));}}
   .fc-stat{border:1px solid var(--border);border-radius:16px;padding:14px;background:#fff;}
@@ -4786,8 +4959,30 @@ window.tazatTrackerInstall = function(T){
       <select id="fcType" aria-label="Type"><option value="">All types</option></select>
       <button type="button" class="small-btn" id="fcAdd">+ Add facility</button>
     </div>
+    <div id="fcNew"></div>
+    <div id="fcDue"></div>
     <div id="fcSugg"></div>
     <div id="fcList" class="loading">Loading…</div>`;
+  const st = document.createElement('style');
+  st.textContent = `.fd-box{border:1px solid var(--border);border-radius:16px;padding:12px 14px;margin:0 0 12px;background:#fff;}
+    .fd-box h4{margin:0 0 8px;font-size:15px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;}
+    .fd-box h4 > span:first-child{flex:1 1 220px;}
+    .fd-box h4 small{font-weight:600;color:var(--muted);font-size:12px;}
+    .fd-g{padding:8px 0;border-top:1px solid #f1f2f5;}
+    .fd-g:first-of-type{border-top:0;}
+    .fd-g > button.lnk{all:unset;cursor:pointer;font-weight:800;color:var(--maroon);}
+    .fd-g .c{display:block;font-size:12px;color:var(--muted);}
+    .fd-it{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13px;margin-top:4px;}
+    .fd-it .k{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:#eef2ff;color:#3730a3;white-space:nowrap;}
+    .fd-it .k.r{background:#ecfdf5;color:#065f46;}
+    .fd-it .d{font-weight:800;white-space:nowrap;} .fd-it .d.late{color:#b91c1c;}
+    .fd-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+    .fd-acts button{width:auto;margin:0;padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:#fff;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;color:inherit;}
+    .fd-acts button.go{background:var(--maroon);border-color:var(--maroon);color:#fff;}
+    .fd-tabs{display:flex;gap:6px;}
+    .fd-tabs button{width:auto;margin:0;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer;color:inherit;}
+    .fd-tabs button.on{background:var(--maroon);border-color:var(--maroon);color:#fff;}`;
+  document.head.appendChild(st);
   const photos = document.querySelector('[data-admin-section="photos"]') || team;
   photos.parentNode.insertBefore(sec, photos.nextSibling);
 
@@ -4803,6 +4998,42 @@ window.tazatTrackerInstall = function(T){
     sel.value = keep;
     $('snFac').textContent = r.calDue ? r.calDue : '';
     render();
+    loadDue();
+  }
+  let due = null, dueKind = '', dueAll = false;
+  async function loadDue(){
+    const r = await apiCall({action:'getDueSoon', days: 30});
+    if(!r || !r.success){ $('fcDue').innerHTML = ''; $('fcNew').innerHTML = ''; return; }
+    due = r; renderDue(); renderNew();
+  }
+  const dnice = k => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(k || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'}) : ''; };
+  function renderDue(){
+    const groups = due.groups.map(g => Object.assign({}, g, {items: g.items.filter(i => !dueKind || i.kind === dueKind)})).filter(g => g.items.length);
+    const n = groups.reduce((a, g) => a + g.items.length, 0), late = groups.reduce((a, g) => a + g.items.filter(i => i.overdue).length, 0);
+    const shown = dueAll ? groups : groups.slice(0, 6);
+    $('fcDue').innerHTML = `<div class="fd-box"><h4><span>📅 Due in the next 30 days <small>${n} machine${n === 1 ? '' : 's'}${late ? ' · <b style="color:#b91c1c">' + late + ' overdue</b>' : ''}</small></span>
+      <span class="fd-tabs" role="group" aria-label="Show">${[['', 'All'], ['Calibration', 'Calibration'], ['Rental', 'Rental']].map(([k, l]) => `<button type="button" data-k="${k}" class="${dueKind === k ? 'on' : ''}" aria-pressed="${dueKind === k}">${l}</button>`).join('')}</span></h4>
+      ${shown.length ? shown.map(g => `<div class="fd-g"><button type="button" class="lnk" data-f="${esc(g.facId)}">${esc(g.name)}</button><span class="c">${esc([g.area, g.district].filter(Boolean).join(', '))}${g.contacts ? ' · ' + esc(String(g.contacts).split('\n')[0]) : ''}</span>
+        ${g.items.map(i => `<div class="fd-it"><span><span class="k ${i.kind === 'Rental' ? 'r' : ''}">${i.kind === 'Rental' ? '📦 Rental return' : '📏 Calibration'}</span> ${esc([i.equipment, i.make, i.model].filter(Boolean).join(' · '))}${i.serial ? ' · SN ' + esc(i.serial) : ''}</span><span class="d ${i.overdue ? 'late' : ''}">${i.overdue ? 'Overdue · ' : ''}${esc(dnice(i.due))}</span></div>`).join('')}</div>`).join('')
+        : '<div class="fc-empty" style="padding:6px">Nothing due in the next 30 days.</div>'}
+      ${groups.length > 6 ? `<div class="fd-acts"><button type="button" id="fdMore">${dueAll ? 'Show less' : 'Show all ' + groups.length + ' places'}</button></div>` : ''}</div>`;
+    $('fcDue').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { dueKind = b.dataset.k; renderDue(); });
+    $('fcDue').querySelectorAll('[data-f]').forEach(b => b.onclick = () => openFacility(b.dataset.f));
+    if($('fdMore')) $('fdMore').onclick = () => { dueAll = !dueAll; renderDue(); };
+  }
+  function renderNew(){
+    const L = due.newFacilities || [];
+    if(!L.length){ $('fcNew').innerHTML = ''; return; }
+    $('fcNew').innerHTML = `<div class="fd-box" style="border-color:#f0c36d;background:#fffbf0"><h4><span>🆕 New places added by staff <small>check once: right, or the same as one already in the list</small></span></h4>
+      ${L.map((f, i) => `<div class="fd-g"><b>${(window.tzFacIcon ? tzFacIcon(f.type) : '')} ${esc(f.name)}</b><span class="c">${esc([f.type, f.area, f.district].filter(Boolean).join(' · '))} · added by ${esc(f.addedBy || '?')} ${esc(dnice(f.createdAt))}${f.contacts ? ' · ' + esc(f.contacts) : ''}</span>
+        <div class="fd-acts"><button type="button" class="go" data-ok="${i}">Looks right</button><button type="button" data-ed="${i}">Edit</button>${(f.similar || []).map((s, j) => `<button type="button" data-mg="${i}" data-to="${j}">Same as ${esc(s.name)}${s.district !== f.district ? ' (' + esc(s.district) + ')' : ''} – merge</button>`).join('')}</div></div>`).join('')}</div>`;
+    $('fcNew').querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const r = await apiCall({action:'checkFacility', facId: L[+b.dataset.ok].facId}); if(!r || !r.success){ alert(err(r)); return; } load(); });
+    $('fcNew').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { const f = data.facilities.find(x => x.facId === L[+b.dataset.ed].facId); if(f) editFacility(f); });
+    $('fcNew').querySelectorAll('[data-mg]').forEach(b => b.onclick = async () => {
+      const f = L[+b.dataset.mg], to = f.similar[+b.dataset.to];
+      if(!confirm(`Merge "${f.name}" into "${to.name}"?\n\nIts machines and service calls move to "${to.name}" and the extra entry is removed.`)) return;
+      const r = await apiCall({action:'mergeFacility', fromId: f.facId, toId: to.facId}); if(!r || !r.success){ alert(err(r)); return; } load();
+    });
   }
   function render(){
     const q = $('fcSearch').value.trim().toLowerCase(), dist = $('fcDistrict').value, type = $('fcType').value;
@@ -4830,7 +5061,8 @@ window.tazatTrackerInstall = function(T){
         <span class="fc-tags">${f.equipment.length ? `<span class="fc-badge brand">${f.equipment.length} machine${f.equipment.length > 1 ? 's' : ''}</span>` : ''}
           ${f.calDue ? `<span class="fc-badge warn">${f.calDue} calibration${f.calDue > 1 ? 's' : ''} due</span>` : ''}
           ${f.fuLate ? `<span class="fc-badge red">Follow-up late</span>` : f.fuOpen ? `<span class="fc-badge warn">Follow-up ${esc(nice(f.fuNext))}</span>` : ''}
-          ${f.visitsThisMonth ? '<span class="fc-badge green">Visited this month</span>' : ''}</span>
+          ${f.visitsThisMonth ? '<span class="fc-badge green">Visited this month</span>' : ''}
+          ${f.check === 'New' ? '<span class="fc-badge warn">New · not checked</span>' : ''}</span>
       </button>`).join('');
     list.querySelectorAll('.fc-card').forEach(c => c.onclick = () => openFacility(c.dataset.id));
   }
@@ -4919,16 +5151,18 @@ window.tazatTrackerInstall = function(T){
           <div><label for="eqCe">AMC / rental ends</label><input id="eqCe" type="date" name="contractEnd" value="${esc(q.contractEnd || '')}"></div>
           <div><label for="eqL">Last calibration</label><input id="eqL" type="date" name="lastCal" value="${esc(q.lastCal || '')}"></div>
           <div><label for="eqNx">Next calibration due</label><input id="eqNx" type="date" name="nextCal" value="${esc(q.nextCal || '')}"></div>
+          <div><label for="eqCm">Calibrate every (months)</label><input id="eqCm" name="calMonths" inputmode="numeric" maxlength="2" placeholder="12" value="${esc(q.calMonths || '')}"></div>
+          <div><label for="eqRs">Rental start</label><input id="eqRs" type="date" name="rentalStart" value="${esc(q.rentalStart || '')}"></div>
         </div>
         <label for="eqNo">Notes</label><input id="eqNo" name="notes" maxlength="200" value="${esc(q.notes || '')}">
         <div class="fc-btns"><button type="button" class="fc-cancel">Cancel</button><button type="submit" class="fc-save">Save</button></div>
       </form>`);
     const L = $('eqL'), N = $('eqNx');
-    L.onchange = () => { if(L.value && !N.value){ const d = new Date(L.value); d.setFullYear(d.getFullYear() + 1); d.setDate(d.getDate() - 1); N.value = d.toISOString().slice(0, 10); } };
+    L.onchange = () => { if(L.value && !N.value){ const m = parseInt($('eqCm').value, 10) || 12, p = L.value.split('-').map(Number), d = new Date(p[0], p[1] - 1 + m, p[2]); N.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; } };
     $('eqForm').onsubmit = async e => {
       e.preventDefault();
       const fm = e.target, req = {action:'saveEquipment', facId: f.facId, eqId: q.eqId || ''};
-      ['equipment', 'ownership', 'make', 'model', 'serial', 'department', 'idName', 'contractEnd', 'lastCal', 'nextCal', 'notes'].forEach(n => req[n] = fm.elements[n].value.trim());
+      ['equipment', 'ownership', 'make', 'model', 'serial', 'department', 'idName', 'contractEnd', 'lastCal', 'nextCal', 'notes', 'calMonths', 'rentalStart'].forEach(n => req[n] = fm.elements[n].value.trim());
       if(!req.equipment){ alert('Enter the equipment name.'); return; }
       const sb = fm.querySelector('.fc-save'); sb.disabled = true; sb.textContent = 'Saving…';
       const r = await apiCall(req);
@@ -5110,9 +5344,9 @@ window.tazatTrackerInstall = function(T){
       let pr = 'Normal';
       const ov = dialog(`<h3>New service call</h3>
         <form id="scForm" novalidate>
-          <label for="scFac">Facility *</label>
-          <select id="scFac"><option value="">Choose…</option>${D.facilities.map(f => `<option value="${esc(f.facId)}">${esc(f.name)} · ${esc(f.district)}</option>`).join('')}<option value="__other">Other (type the name)</option></select>
-          <input id="scFacOther" placeholder="Facility name" style="display:none;margin-top:8px" maxlength="100">
+          <label for="scFacQ">Facility *</label>
+          <input id="scFacQ" placeholder="Type the hospital / clinic / lab name" maxlength="100">
+          <input type="hidden" id="scFac">
           <label for="scEq">Equipment</label><select id="scEq"><option value="">Choose the facility first</option></select>
           <input id="scEqOther" placeholder="Equipment (e.g. Ventilator, Mindray SV300)" style="display:none;margin-top:8px" maxlength="100">
           <label for="scProb">Problem *</label><textarea id="scProb" maxlength="400" placeholder="What did the customer say?"></textarea>
@@ -5126,9 +5360,8 @@ window.tazatTrackerInstall = function(T){
       ov.querySelectorAll('.sc-pri button').forEach(b => b.onclick = () => setPr(b.dataset.p));
       setPr('Normal');
       const refreshEng = () => { $('scEng').innerHTML = engineerOptions(rankEngineers($('scFac').value, $('scEq').value), ''); const top = $('scEng').options[1]; if(top) $('scEng').value = top.value; };
-      $('scFac').onchange = () => {
-        const id = $('scFac').value, other = id === '__other';
-        $('scFacOther').style.display = other ? '' : 'none';
+      const facChanged = () => {
+        const id = $('scFac').value;
         const eqs = D.equipment.filter(q => q.facId === id);
         $('scEq').innerHTML = (eqs.length ? '<option value="">Choose…</option>' : '') + eqs.map(q => `<option value="${esc(q.eqId)}">${esc(q.equipment)} · ${esc([q.make, q.model].filter(Boolean).join(' '))}${q.serial ? ' · SN ' + esc(q.serial) : ''}</option>`).join('') + '<option value="__other">Other / not in the register</option>';
         $('scEqOther').style.display = eqs.length ? 'none' : '';
@@ -5137,6 +5370,10 @@ window.tazatTrackerInstall = function(T){
         if(first){ const ph = (first.match(/\+?\d[\d\s-]{7,}/) || [''])[0]; $('scCon').value = first.replace(ph, '').replace(/[,\s]+$/, ''); $('scPh').value = ph.trim(); }
         refreshEng();
       };
+      tzFacPick($('scFacQ'), {source: () => D.facilities, types: D.types, districts: D.districts,
+        onPick: f => { $('scFac').value = f && f.facId ? f.facId : ''; facChanged(); },
+        onAdded: f => { if(!D.facilities.some(x => x.facId === f.facId)) D.facilities.push(f); }});
+      facChanged();
       $('scEq').onchange = () => { $('scEqOther').style.display = $('scEq').value === '__other' ? '' : 'none'; refreshEng(); };
       refreshEng();
       $('scForm').onsubmit = async e => {
@@ -5144,10 +5381,10 @@ window.tazatTrackerInstall = function(T){
         const facId = $('scFac').value, f = D.facilities.find(x => x.facId === facId);
         const q = D.equipment.find(x => x.eqId === $('scEq').value);
         const req = {action:'createCall', priority: pr, problem: $('scProb').value.trim(),
-          facId: f ? facId : '', facility: f ? f.name : $('scFacOther').value.trim(),
+          facId: f ? facId : '', facility: f ? f.name : '',
           eqId: q ? q.eqId : '', equipment: q ? [q.equipment, q.make, q.model, q.serial ? 'SN ' + q.serial : ''].filter(Boolean).join(' · ') : $('scEqOther').value.trim(),
           contact: $('scCon').value.trim(), phone: $('scPh').value.trim(), empId: $('scEng').value};
-        if(!req.facility){ alert('Choose or type the facility.'); return; }
+        if(!req.facility){ alert('Type the facility name and choose it from the list, or add it as a new facility.'); $('scFacQ').focus(); return; }
         if(!req.problem){ alert('Describe the problem.'); return; }
         const sb = ov.querySelector('.sc-save'); sb.disabled = true; sb.textContent = 'Saving…';
         const r = await apiCall(req);
@@ -5207,6 +5444,7 @@ window.tazatTrackerInstall = function(T){
     const r = await apiCall({action:'getMyCalls', empId: who});
     if(who !== empId) return;
     const calls = (r && Array.isArray(r.calls)) ? r.calls : [];
+    if(r && Array.isArray(r.work)) workList = r.work;
     const ids = calls.map(c => c.callId);
     if(seen && ids.some(id => seen.indexOf(id) === -1)){ beep(); card.classList.remove('ring'); void card.offsetWidth; card.classList.add('ring'); }
     seen = ids;
@@ -5227,6 +5465,8 @@ window.tazatTrackerInstall = function(T){
       const c = calls[+b.dataset.i], req = {action:'updateCall', empId: who, callId: c.callId, step: b.dataset.step};
       if(b.dataset.res){
         req.result = b.dataset.res;
+        const w = await askWork(req.result, c, workList); if(!w) return;
+        req.workType = w.workType; if(w.nextDue) req.nextDue = w.nextDue;
         if(req.result !== 'Fixed'){
           if(typeof window.fuAskDate === 'function'){ const a = await window.fuAskDate(req.result === 'Needs part' ? 'Needs part: when to go back?' : 'Revisit: when to go back?'); if(!a) return; req.note = a.note; req.nextDate = a.date; }
           else { const n = prompt(req.result === 'Needs part' ? 'Which part is needed?' : 'Why is a revisit needed?'); if(!n) return; req.note = n; }
@@ -5236,7 +5476,35 @@ window.tazatTrackerInstall = function(T){
       const res = await apiCall(req);
       b.disabled = false;
       if(!res || !res.success){ alert(err(res)); return; }
+      if(res.nextDue) alert(`Saved. Next ${req.workType === 'Calibration' ? 'calibration' : 'date'} for this machine: ${new Date(res.nextDue + 'T00:00:00').toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'})}.`);
       loadMine(who, true);
+    });
+  }
+  // What work was done? Calibration sets the machine's next due date (12 months unless changed).
+  let workList = ['Calibration', 'Repair', 'Preventive maintenance', 'Rental install', 'Rental pickup', 'Other'];
+  function askWork(result, c, list){
+    return new Promise(resolve => {
+      const yr = new Date(); yr.setFullYear(yr.getFullYear() + 1);
+      const def = `${yr.getFullYear()}-${String(yr.getMonth() + 1).padStart(2, '0')}-${String(yr.getDate()).padStart(2, '0')}`;
+      const ov = document.createElement('div'); ov.className = 'fp-ov';
+      ov.innerHTML = `<div class="fp-box" role="dialog" aria-modal="true" aria-label="Work done">
+        <h3>${result === 'Fixed' ? 'What work was done?' : 'What work is this?'}</h3><div class="fp-note">${esc(c.facility)}${c.equipment ? ' · ' + esc(c.equipment) : ''}</div>
+        <div class="fp-types" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px" role="radiogroup" aria-label="Work done">${list.map(w => `<button type="button" role="radio" aria-checked="false" data-w="${esc(w)}"><span>${{'Calibration':'📏','Repair':'🔧','Preventive maintenance':'🧰','Rental install':'📦','Rental pickup':'🚚','Other':'➕'}[w] || '•'}</span>${esc(w)}</button>`).join('')}</div>
+        <div id="awDate" style="display:none"><label for="awD" id="awL">Next calibration due</label><input type="date" id="awD"><div class="fp-note" id="awN"></div></div>
+        <div class="fp-btns"><button type="button" id="awX">Cancel</button><button type="button" class="go" id="awOk">Next</button></div></div>`;
+      document.body.appendChild(ov);
+      const q = id => ov.querySelector('#' + id);
+      let work = '';
+      ov.querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
+        work = b.dataset.w; ov.querySelectorAll('[data-w]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+        const cal = work === 'Calibration' && result === 'Fixed', rin = work === 'Rental install' && result === 'Fixed';
+        q('awDate').style.display = cal || rin ? '' : 'none';
+        q('awL').textContent = cal ? 'Next calibration due' : 'Rental return date (if known)';
+        q('awD').value = cal ? def : '';
+        q('awN').textContent = cal ? 'Set to 12 months from today. Change it if this machine needs a different gap.' : 'The app reminds you before this date.';
+      });
+      q('awX').onclick = () => { ov.remove(); resolve(null); };
+      q('awOk').onclick = () => { if(!work){ alert('Choose the work done.'); return; } const d = q('awD').value; ov.remove(); resolve({workType: work, nextDue: d}); };
     });
   }
   const prevChange = onEmployeeChange;
@@ -5466,10 +5734,14 @@ window.tazatTrackerInstall = function(T){
   list.parentNode.insertBefore(near, list.nextSibling);
   near.parentNode.insertBefore(before, near.nextSibling);
   let facs = [];
+  let facTypes = [], facDists = [];
   async function loadFacs(){
     const r = await apiCall({action:'getFacilityPicker'});
     facs = (r && Array.isArray(r.facilities)) ? r.facilities : [];
-    list.innerHTML = facs.map(f => `<option value="${esc(f.name)}">${esc([f.type, f.area, f.district].filter(Boolean).join(' · '))}</option>`).join('');
+    if(r && r.types) facTypes = r.types; if(r && r.districts) facDists = r.districts;
+    if(typeof tzFacPick === 'function') tzFacPick(nameIn, {source: () => facs, types: facTypes, districts: facDists, staffId: () => ($('empSelect') || {}).value || '',
+      onPick: () => showBefore(), onAdded: f => { if(!facs.some(x => x.facId === f.facId)) facs.push(f); }});
+    else list.innerHTML = facs.map(f => `<option value="${esc(f.name)}">${esc([f.type, f.area, f.district].filter(Boolean).join(' · '))}</option>`).join('');
     showNear();
   }
   function showNear(){
@@ -8003,6 +8275,12 @@ window.tazatTrackerInstall = function(T){
     $('hdTeam').onchange = () => { const d = $('hdTeam').value === 'DIRECT'; $('hdWhoBox').style.display = d ? 'block' : 'none'; if(d && !$('hdWho').options.length) people(); };
     function openForm(dept){
       $('hdTeam').value = dept; $('hdWhat').value = ''; $('hdFac').value = ''; people(); $('hdTeam').onchange();
+      if($('hdFac')._fp) $('hdFac')._fp.clear();
+      if(typeof tzFacPick === 'function' && !$('hdFac').dataset.fpOn){
+        let list = [], meta = {};
+        apiCall({action:'getFacilityPicker'}).then(r => { list = r && r.facilities || []; meta = r || {}; });
+        tzFacPick($('hdFac'), {source: () => list, types: meta.types, districts: meta.districts, onAdded: f => list.push(f)});
+      }
       $('hdKind').value = dept === 'R2-Rental' ? 'Rental' : dept === 'C1-Calibration' ? 'Calibration' : 'Office work';
       $('hdDue').value = dkey(new Date(Date.now() + 2 * 86400000)); $('hdDue').min = dkey(new Date());
       $('hdForm').classList.add('show'); $('hdWhat').focus();
