@@ -6416,7 +6416,7 @@ window.tazatTrackerInstall = function(T){
     let D = null;
     async function load(){
       const r = await call({action:'getExpensesAdmin'});
-      if(!r || !r.success){ root.innerHTML = `<div class="sc-empty">${r && r.error === 'ADMIN_LOGIN_REQUIRED' && mode === 'coord' ? 'This phone is not set up for accounts. Ask the admin.' : 'Could not load. Check the internet and that the latest Expenses.gs is deployed.'}</div>`; return; }
+      if(!r || !r.success){ root.innerHTML = `<div class="sc-empty">${r && r.error === 'ACCOUNTS_PHONE' ? esc(r.message) : 'Could not load. Check the internet and that the latest Expenses.gs is deployed.'}</div>`; return; }
       D = r; if(mode === 'admin') window.tzExpenses = r;
       render();
     }
@@ -6625,7 +6625,7 @@ window.tazatTrackerInstall = function(T){
     }
     card.style.display = 'block';
     const r = await apiCall({action:'getExpensesAdmin', coordId: id});
-    if(!r || !r.success){ $('acNums').innerHTML = `<div><span>${r && r.error === 'ADMIN_LOGIN_REQUIRED' ? 'Use your own approved phone (Link this phone) to open accounts.' : 'Could not load.'}</span></div>`; return; }
+    if(!r || !r.success){ $('acNums').innerHTML = `<div><span>${r && r.error === 'ACCOUNTS_PHONE' ? esc(r.message) : 'Could not load. Check the internet and try again.'}</span></div>`; return; }
     const t = r.totals;
     const who = {}; (r.waiting || []).forEach(x => { who[x.empName] = (who[x.empName] || 0) + 1; });
     $('acNums').innerHTML = `<button type="button" data-go="exWait" class="${t.waitingCount ? 'warn' : ''}"><span>Bills to check</span><b>${t.waitingCount}</b><i>Tap to check ›</i></button><button type="button" data-go="exPeople"><span>Money with staff</span><b>${inr(t.withStaff)}</b><i>See people ›</i></button><button type="button" data-go="exVer"><span>Checked, not yet sent</span><b>${t.verifiedCount}</b><i>Send report ›</i></button>`
