@@ -4783,7 +4783,7 @@ window.tazatTrackerInstall = function(T){
     <div class="fc-bar">
       <input type="search" id="fcSearch" placeholder="Search name, area, contact or serial no." aria-label="Search facilities">
       <select id="fcDistrict" aria-label="District"><option value="">All districts</option></select>
-      <select id="fcType" aria-label="Type"><option value="">All types</option><option>Hospital</option><option>Clinic</option><option>Lab</option></select>
+      <select id="fcType" aria-label="Type"><option value="">All types</option></select>
       <button type="button" class="small-btn" id="fcAdd">+ Add facility</button>
     </div>
     <div id="fcSugg"></div>
@@ -4799,6 +4799,7 @@ window.tazatTrackerInstall = function(T){
     data = r;
     const sel = $('fcDistrict'), keep = sel.value;
     sel.innerHTML = '<option value="">All districts</option>' + r.districts.map(d => `<option>${esc(d)}</option>`).join('');
+    const ts = $('fcType'), keepT = ts.value; ts.innerHTML = '<option value="">All types</option>' + (r.types || []).map(t => `<option>${esc(t)}</option>`).join(''); ts.value = keepT;
     sel.value = keep;
     $('snFac').textContent = r.calDue ? r.calDue : '';
     render();
@@ -4876,7 +4877,7 @@ window.tazatTrackerInstall = function(T){
       <form id="fcForm" novalidate>
         <label for="fcN">Name *</label><input id="fcN" name="name" maxlength="100" value="${esc(v.name || '')}">
         <div class="fc-grid2">
-          <div><label for="fcT">Type *</label><select id="fcT" name="type">${['Hospital', 'Clinic', 'Lab'].map(t => `<option ${v.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div><label for="fcT">Type *</label><select id="fcT" name="type">${(data.types || ['Hospital', 'Clinic', 'Lab']).map(t => `<option ${v.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
           <div><label for="fcD">District *</label><select id="fcD" name="district"><option value="">Choose…</option>${data.districts.map(d => `<option ${v.district === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></div>
           <div><label for="fcA">Area / place</label><input id="fcA" name="area" maxlength="80" value="${esc(v.area || '')}"></div>
           <div><label for="fcP">Pincode</label><input id="fcP" name="pincode" inputmode="numeric" maxlength="6" value="${esc(v.pincode || '')}"></div>
