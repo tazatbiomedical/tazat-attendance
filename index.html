@@ -5399,7 +5399,7 @@ window.tazatTrackerInstall = function(T){
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="tk-badge ${t.type === 'Calibration' ? 'brand' : ''}">${esc(t.type)}</span>
         <span class="tk-badge ${over ? 'red' : t.dueDate === today ? 'warn' : ''}">${over ? 'Overdue · ' : 'Due '}${esc(nice(t.dueDate))}</span></div>
       <b style="font-size:14px">${esc(t.facility || t.detail)}</b>${t.facility ? `<span style="font-size:12px;color:var(--muted)">${esc(t.detail)}</span>` : ''}
-      ${t.headName && t.headId !== t.assignedTo ? `<span style="font-size:12px;color:var(--maroon);font-weight:700">From ${esc(t.headName)}</span>` : ''}
+      ${t.headName && t.headId !== t.assignedTo ? `<span style="font-size:12px;color:var(--maroon);font-weight:700">From ${esc(t.headName)}</span>` : t.team === 'DIRECT' ? `<span style="font-size:12px;color:var(--maroon);font-weight:700">From admin${t.type && t.type !== 'Task' ? ' · ' + esc(t.type) : ''}</span>` : ''}
       ${t.reason ? `<span style="font-size:12px;color:var(--muted)">Your reason: ${esc(t.reason)}</span>` : ''}
       <div class="tk-acts">
         ${t.type === 'Visit' ? `<button type="button" class="tk-go" data-i="${i}" data-a="visit">Log visit</button>` : `<button type="button" class="tk-go" data-i="${i}" data-a="done">Done</button>`}
@@ -6116,7 +6116,7 @@ window.tazatTrackerInstall = function(T){
 </script>
 
 <style>
-  #exCard{display:none;}
+  #exCard,#acCard{display:none;}
   .ex-bal{border-radius:16px;padding:14px 16px;margin:6px 0 10px;background:#f7f8fa;border:1px solid var(--border);}
   .ex-bal .l{font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);}
   .ex-bal .n{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;margin:2px 0;}
@@ -6131,16 +6131,18 @@ window.tazatTrackerInstall = function(T){
   .ex-item:first-child{border-top:0;}
   .ex-item .m{flex:1 1 180px;min-width:0;}
   .ex-item b{display:block;font-size:13.5px;}
-  .ex-item span.c{color:var(--muted);font-size:12px;}
+  .ex-item span.c{color:var(--muted);font-size:12px;display:block;}
+  .ex-item span.c.warn{color:#9a5b00;font-weight:700;}
   .ex-item a,.ex-item .lnk{font-weight:700;text-decoration:none;font-size:12.5px;background:none;border:0;color:var(--maroon);padding:0;width:auto;margin:0;cursor:pointer;}
   .ex-amt{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;}
-  .ex-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 14px;}
-  @media (max-width:600px){.ex-tiles{grid-template-columns:1fr;}}
-  .ex-tile{border:1px solid var(--border);border-radius:16px;padding:12px 14px;}
+  .ex-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0 14px;}
+  @media (max-width:760px){.ex-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}}
+  .ex-tile{border:1px solid var(--border);border-radius:16px;padding:12px 14px;background:#fff;}
   .ex-tile .l{font-size:12px;color:var(--muted);font-weight:700;}
-  .ex-tile .n{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;}
-  .ex-tile.red .n{color:#b91c1c;}
-  .ex-h{margin:18px 0 6px;font-size:14px;font-weight:800;}
+  .ex-tile .n{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;}
+  .ex-tile.red .n{color:#b91c1c;} .ex-tile.warn .n{color:#9a5b00;}
+  .ex-h{margin:18px 0 6px;font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px;}
+  .ex-h small{font-weight:600;color:var(--muted);font-size:12px;}
   .ex-act{display:flex;gap:6px;flex-wrap:wrap;}
   .ex-act button{width:auto;margin:0;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:700;}
   .ex-ok{background:var(--maroon);color:#fff;border:0;}
@@ -6154,21 +6156,54 @@ window.tazatTrackerInstall = function(T){
   .ex-form label{margin-top:8px;}
   .ex-photo{display:flex;align-items:center;gap:10px;margin-top:6px;}
   .ex-photo img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--border);}
+  .ex-calc{margin-top:8px;padding:10px 12px;border-radius:12px;background:#f7f8fa;font-size:13.5px;}
+  .ex-calc b{font-size:16px;}
+  .ex-set{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 4px;padding:10px 12px;border:1px dashed var(--border);border-radius:14px;font-size:12.5px;}
+  .ex-set > div{display:flex;flex-direction:column;gap:2px;}
+  .ex-set select,.ex-set input{width:auto;margin:0;padding:7px 10px;font-size:13px;}
+  .ex-set button{width:auto;margin:0;padding:8px 14px;border-radius:999px;font-size:12.5px;font-weight:700;}
+  .ex-grp{border:1px solid var(--border);border-radius:16px;padding:10px 14px;margin:8px 0;background:#fff;}
+  .ex-grp .gh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}
+  .ex-grp .gh b{font-size:14.5px;}
+  .ex-grp label.ck{display:flex;gap:10px;align-items:center;margin:0;padding:8px 0;border-top:1px solid var(--border);font-weight:400;font-size:13px;}
+  .ex-grp label.ck input{width:18px;height:18px;margin:0;flex:0 0 auto;}
+  .ex-grp label.ck .m{flex:1;}
+  .ex-st{font-size:14px;}
+  .ex-st table{width:100%;border-collapse:collapse;}
+  .ex-st td{padding:7px 4px;border-bottom:1px solid var(--border);}
+  .ex-st td.r{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;}
+  .ex-st tr.tot td{border-top:2px solid var(--text);font-size:15px;}
+  .ex-st tr.big td{font-size:16px;font-weight:800;}
+  .ex-st .pos{color:#9a5b00;} .ex-st .neg{color:#14532d;}
+  .ex-tabs{display:flex;gap:6px;margin:4px 0 10px;}
+  .ex-tabs button{width:auto;margin:0;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid var(--border);background:#fff;color:var(--text);}
+  .ex-tabs button.on{background:var(--maroon);border-color:var(--maroon);color:#fff;}
+  .ac-nums{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px;}
+  .ac-nums div{flex:1 1 120px;border:1px solid var(--border);border-radius:14px;padding:10px 12px;}
+  .ac-nums b{display:block;font-size:20px;font-variant-numeric:tabular-nums;}
+  .ac-nums span{font-size:12px;color:var(--muted);font-weight:700;}
+  .ac-nums div.warn{background:#fff7e6;border-color:#f3d7a1;}
 </style>
 <script>
 /* ===== Expenses (Expenses.gs) =====
-   Staff (Check-in): "My expenses" card - advance balance, due date / OUTSTANDING, add expense with bill photo,
-   status of each claim. Red reminder at the top while something is outstanding.
-   Admin > Expenses: give advance, approve / change amount / reject claims, cash returned, mark paid with salary,
-   download the claim period (26th-25th) as CSV. */
+   Staff (Dashboard): "My expenses" - balance, add bill (Km travel = km x rate, Bus / Auto, Purchase ...),
+     status Waiting -> Checked by accounts -> Approved, and this month's statement.
+   Accounts coordinator (e.g. Roja, on her approved phone): "Accounts" card -> the accounts book:
+     give money (cash / UPI / bank + receipt), add bills for anyone, check every bill.
+   Admin > Expenses: the same book showing everything (who gave, who checked) + month-end final approval,
+     coordinator and km-rate settings, own bills, statements (print / PDF). */
 (function(){
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const err = r => (r && (r.message || r.error)) || 'Could not save. Check the internet.';
   const inr = n => '₹ ' + Number(n || 0).toLocaleString('en-IN', {maximumFractionDigits: 2});
   const dmy = k => { if(!k) return ''; const d = new Date(String(k).slice(0, 10) + 'T12:00:00'); return d.toLocaleDateString('en-IN', {day:'numeric', month:'short'}); };
-  const badge = s => `<span class="ct-badge ${s === 'Approved' ? 'green' : s === 'Rejected' ? 'red' : 'warn'}">${esc(s === 'Waiting' ? 'Waiting' : s)}</span>`;
-  const amtOf = x => x.status === 'Approved' && x.approvedAmount != null ? x.approvedAmount : x.amount;
+  const dmyIso = iso => { if(!iso) return ''; const d = new Date(iso); return isNaN(d) ? dmy(iso) : d.toLocaleDateString('en-IN', {day:'numeric', month:'short'}); };
+  const STATUS = {Waiting:'Waiting for check', Verified:'Checked', Approved:'Approved', Rejected:'Rejected'};
+  const badge = s => `<span class="ct-badge ${s === 'Approved' ? 'green' : s === 'Rejected' ? 'red' : s === 'Verified' ? '' : 'warn'}">${esc(STATUS[s] || s)}</span>`;
+  const amtOf = x => x.counted != null ? x.counted : x.amount;
+  const what = x => x.type === 'Km travel' ? `Km travel · ${x.km} km × ₹${x.rate}${x.route ? ' · ' + x.route : ''}` : x.type + (x.note ? ' · ' + x.note : '');
+  const roster0 = () => (typeof roster !== 'undefined' ? roster : []).slice().sort((a, b) => a.name.localeCompare(b.name));
   function overlay(title, html){
     const ov = document.createElement('div'); ov.className = 'ct-ov';
     ov.innerHTML = `<div class="ct-wrap"><div class="ct-top"><h3>${esc(title)}</h3><button type="button" class="ct-alt" data-x>Close</button></div><div class="ct-body">${html}</div></div>`;
@@ -6189,6 +6224,117 @@ window.tazatTrackerInstall = function(T){
       rd.onerror = () => fail(new Error('Could not read the photo')); rd.readAsDataURL(file);
     });
   }
+  async function upload(file, empId, empName, label){
+    const up = await apiPost({action:'uploadVisitPhoto', empId, empName, hospitalName: label, base64Data: await shrink(file), mimeType:'image/jpeg'});
+    if(!up || !up.success || !up.url) throw new Error(err(up));
+    return up.url;
+  }
+
+  // ---------- one bill form (used by staff, accounts and admin) ----------
+  // opts: {title, types, kmRate, today, billAbove, people (array or null), fixedId, fixedName, uploadAs:{id,name}, send(params) -> promise, done()}
+  function billForm(o){
+    const ov = overlay(o.title, `<div class="ct-sec ex-form">
+      ${o.people ? `<label for="bfWho">Bill of</label><select id="bfWho"><option value="">Choose…</option>${o.people.map(e => `<option value="${esc(e.id)}">${esc(e.name)}${e.id === 'ADMIN' ? '' : ' (' + esc(e.id) + ')'}</option>`).join('')}</select>` : ''}
+      <div class="ct-g2"><div><label for="bfDate">Date</label><input type="date" id="bfDate" value="${esc(o.today)}" max="${esc(o.today)}"></div>
+        <div><label for="bfType">Type</label><select id="bfType"><option value="">Choose…</option>${o.types.map(t => `<option>${esc(t)}</option>`).join('')}</select></div></div>
+      <div id="bfKm" style="display:none"><div class="ct-g2"><div><label for="bfKmN">Km travelled</label><input id="bfKmN" inputmode="decimal" placeholder="e.g. 86"></div>
+        <div><label for="bfRoute">From – to</label><input id="bfRoute" maxlength="120" placeholder="e.g. Office – Theni GH – Office"></div></div>
+        <div class="ex-calc" id="bfCalc">Km × ₹${o.kmRate} per km</div></div>
+      <div id="bfAmtBox"><div class="ct-g2"><div><label for="bfAmt">Amount (₹)</label><input id="bfAmt" inputmode="decimal" placeholder="e.g. 450"></div>
+        <div><label for="bfNote">What was it for?</label><input id="bfNote" maxlength="200" placeholder="e.g. Parts for ventilator, bus to Theni"></div></div></div>
+      <label for="bfBill">Photo of the bill <span id="bfReq" style="color:var(--muted);font-weight:400">(needed above ₹${o.billAbove})</span></label>
+      <input type="file" id="bfBill" accept="image/*" capture="environment">
+      <div class="ex-photo" id="bfPrev"></div>
+      <div class="ct-btns" style="margin-top:14px"><button type="button" class="ct-go" id="bfSave">Save bill</button></div></div>`);
+    if(o.fixedId && $('bfWho')) $('bfWho').value = o.fixedId;
+    let photo = null;
+    const isKm = () => $('bfType').value === 'Km travel';
+    const calc = () => { const k = parseFloat(String($('bfKmN').value).replace(/[^\d.]/g, '')); $('bfCalc').innerHTML = k > 0 ? `${k} km × ₹${o.kmRate} = <b>${inr(Math.round(k * o.kmRate * 100) / 100)}</b>` : `Km × ₹${o.kmRate} per km`; };
+    $('bfType').onchange = () => { $('bfKm').style.display = isKm() ? 'block' : 'none'; $('bfAmtBox').style.display = isKm() ? 'none' : 'block'; $('bfReq').textContent = isKm() ? '(optional, e.g. odometer)' : `(needed above ₹${o.billAbove})`; };
+    $('bfKmN').oninput = calc;
+    $('bfBill').onchange = () => { photo = $('bfBill').files[0] || null; $('bfPrev').innerHTML = photo ? `<img alt="Bill photo" src="${URL.createObjectURL(photo)}"><span>${esc(photo.name)}</span>` : ''; };
+    $('bfSave').onclick = async () => {
+      const who = o.people ? $('bfWho').value : (o.fixedId || '');
+      const type = $('bfType').value, note = $('bfNote').value.trim();
+      if(o.people && !who){ alert('Choose whose bill it is.'); return; }
+      if(!type){ alert('Choose the expense type.'); return; }
+      const p = {date: $('bfDate').value, type, note};
+      if(isKm()){
+        const km = parseFloat(String($('bfKmN').value).replace(/[^\d.]/g, ''));
+        if(!(km > 0)){ alert('Enter the km travelled.'); return; }
+        if(!$('bfRoute').value.trim()){ alert('Write where you travelled (from – to).'); return; }
+        p.km = String(km); p.route = $('bfRoute').value.trim();
+      } else {
+        const amount = parseFloat(String($('bfAmt').value).replace(/[^\d.]/g, ''));
+        if(!(amount > 0)){ alert('Enter the amount.'); return; }
+        if(amount > o.billAbove && !photo){ alert(`Add a photo of the bill (needed above ₹${o.billAbove}).`); return; }
+        if(type === 'Other' && !note){ alert('Write what the expense was for.'); return; }
+        p.amount = String(amount);
+      }
+      if(who) p.empId = who;
+      const btn = $('bfSave'); btn.disabled = true;
+      try{
+        if(photo){ btn.textContent = 'Uploading bill…'; p.billUrl = await upload(photo, o.uploadAs.id, o.uploadAs.name, `Bill ${type.replace(/\W+/g, ' ')}`); }
+        btn.textContent = 'Saving…';
+        const r = await o.send(p);
+        if(!r || !r.success) throw new Error(err(r));
+        ov.remove(); o.done && o.done();
+      }catch(e){ alert(e.message || 'Could not save. Check the internet.'); btn.disabled = false; btn.textContent = 'Save bill'; }
+    };
+  }
+
+  // ---------- statement (the paper sheet) ----------
+  function statementView(st){
+    const rows = Object.keys(st.byType).filter(t => t !== 'Km travel').sort().map(t => `<tr><td>${esc(t)}</td><td class="r">${inr(st.byType[t])}</td></tr>`).join('');
+    const bal = st.balance;
+    return `<div class="ex-st"><div style="margin-bottom:8px"><b style="font-size:17px">${esc(st.empName)}</b> <span style="color:var(--muted)">${esc(st.empId === 'ADMIN' ? '' : st.empId)}</span><br>
+      <span style="color:var(--muted);font-size:12.5px">${esc(st.label)} · ${dmy(st.from)} – ${dmy(st.to)}</span></div>
+      <table>
+        <tr><td>Overall km</td><td class="r">${Number(st.km || 0).toLocaleString('en-IN')} km</td></tr>
+        <tr><td>Total km expense <span style="color:var(--muted)">(× ₹${esc(st.kmRate)} / km)</span></td><td class="r">${inr(st.kmAmount)}</td></tr>
+        ${rows}
+        <tr class="tot"><td><b>Total expense</b></td><td class="r">${inr(st.spent)}</td></tr>
+        <tr><td>Carried from last period</td><td class="r">${inr(st.opening)}</td></tr>
+        <tr><td>Money given (advance)</td><td class="r">${inr(st.given)}</td></tr>
+        ${st.paid ? `<tr><td>Paid to employee</td><td class="r">${inr(st.paid)}</td></tr>` : ''}
+        ${st.returned ? `<tr><td>Cash returned</td><td class="r">− ${inr(st.returned)}</td></tr>` : ''}
+        <tr class="big"><td>${bal > 0 ? 'Balance with employee' : bal < 0 ? 'Company owes employee' : 'Balance'}</td><td class="r ${bal > 0 ? 'pos' : bal < 0 ? 'neg' : ''}">${inr(Math.abs(bal))}</td></tr>
+      </table>
+      <div style="margin-top:10px;font-size:12.5px;color:var(--muted)">Bills: ${st.counts.Waiting || 0} waiting for check · ${st.counts.Verified || 0} checked · ${st.counts.Approved || 0} approved · ${st.counts.Rejected || 0} rejected</div>
+      ${st.bills.length ? `<div class="ex-h">Bills</div>${st.bills.map(x => `<div class="ex-item"><div class="m"><b>${esc(what(x))}</b><span class="c">${dmy(x.date)}${x.reason ? ' · ' + esc(x.reason) : ''}</span></div><span class="ex-amt">${inr(amtOf(x))}</span>${badge(x.status)}${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">Bill</a>` : ''}</div>`).join('')}` : ''}
+      ${st.money.length ? `<div class="ex-h">Money given / returned</div>${st.money.map(l => `<div class="ex-item"><div class="m"><b>${l.kind === 'Advance' ? 'Money given' : l.kind === 'Paid' ? 'Paid' : 'Cash returned'}${l.mode ? ' · ' + esc(l.mode) : ''}</b><span class="c">${dmyIso(l.date)}${l.note ? ' · ' + esc(l.note) : ''}${l.givenBy ? ' · by ' + esc(l.givenBy) : ''}</span></div><span class="ex-amt">${inr(l.amount)}</span>${l.receiptUrl ? `<a href="${esc(l.receiptUrl)}" target="_blank" rel="noopener">Receipt</a>` : ''}</div>`).join('')}` : ''}
+    </div>`;
+  }
+  function printStatement(st){
+    const w = window.open('', '_blank');
+    if(!w){ alert('Allow pop-ups to print.'); return; }
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Expense statement ${esc(st.empName)} ${esc(st.label)}</title>
+      <style>body{font-family:Arial,sans-serif;color:#1f2430;max-width:640px;margin:24px auto;padding:0 16px}h1{color:#7a1626;font-size:20px}
+      table{width:100%;border-collapse:collapse}td{padding:7px 4px;border-bottom:1px solid #ddd}td.r{text-align:right;font-weight:700}
+      tr.tot td{border-top:2px solid #000}tr.big td{font-size:17px;font-weight:800}.ex-h{font-weight:800;margin:16px 0 6px}
+      .ex-item{display:flex;gap:10px;justify-content:space-between;border-top:1px solid #eee;padding:6px 0;font-size:13px}.ex-item b{display:block}.c{color:#666;font-size:12px}
+      .ct-badge{font-size:11px;color:#555}a{color:#7a1626}.sig{margin-top:48px;display:flex;justify-content:space-between;font-size:13px}</style></head>
+      <body><h1>TAZAT Biomedical – Expense statement</h1>${statementView(st)}
+      <div class="sig"><span>Employee signature</span><span>Accounts</span><span>Approved by</span></div>
+      <script>window.onload=()=>window.print()<\/script></body></html>`);
+    w.document.close();
+  }
+  async function openStatement(call, empId){
+    const ov = overlay('Expense statement', '<div class="loading">Loading…</div>');
+    const body = ov.querySelector('.ct-body');
+    let cur = null;
+    async function show(day){
+      body.innerHTML = '<div class="loading">Loading…</div>';
+      const st = await call({action:'getExpenseStatement', empId, day: day || ''});
+      if(!st || !st.success){ body.innerHTML = `<div class="sc-empty">${esc(err(st))}</div>`; return; }
+      cur = st;
+      const prevDay = (() => { const d = new Date(st.from + 'T12:00:00'); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); })();
+      body.innerHTML = `<div class="ex-tabs"><button type="button" data-p="">This period</button><button type="button" data-p="${prevDay}">Previous period</button><button type="button" id="stPrint">Print / PDF</button></div>${statementView(st)}`;
+      body.querySelectorAll('[data-p]').forEach(b => { b.classList.toggle('on', (b.dataset.p || '') === (day || '')); b.onclick = () => show(b.dataset.p); });
+      $('stPrint').onclick = () => printStatement(cur);
+    }
+    show('');
+  }
 
   // ---------- staff side ----------
   const panel = $('punchPanel');
@@ -6199,16 +6345,18 @@ window.tazatTrackerInstall = function(T){
     const card = document.createElement('div'); card.className = 'card'; card.id = 'exCard';
     card.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg></span>My expenses</div>
       <div class="ex-bal" id="exBal"></div><div class="ex-stats" id="exStats"></div>
-      <div class="ct-btns"><button type="button" class="ct-go" id="exAdd">+ Add expense</button></div>
+      <div class="ct-btns"><button type="button" class="ct-go" id="exAdd">+ Add bill</button><button type="button" class="ct-alt" id="exMySt">My statement</button></div>
       <div id="exList" style="margin-top:8px"></div>`;
     const anchor = $('ctCard') || $('tkMyCard') || $('scMyCard');
     if(anchor) anchor.parentNode.insertBefore(card, anchor.nextSibling); else panel.appendChild(card);
-    $('exAdd').onclick = addExpense;
+    $('exAdd').onclick = addMine;
+    $('exMySt').onclick = () => { if(!me) return; const st = Object.assign({empId: me.empId, empName: me.empName, kmRate: me.kmRate}, me.statement);
+      const ov = overlay('My statement', `<div class="ex-tabs"><button type="button" id="stPrint">Print / PDF</button></div>${statementView(st)}`); ov.querySelector('#stPrint').onclick = () => printStatement(st); };
     alertBox.onclick = () => card.scrollIntoView({behavior:'smooth', block:'start'});
     const prev = onEmployeeChange;
-    onEmployeeChange = async function(){ const r = await prev.apply(this, arguments); loadMine(); return r; };
-    document.addEventListener('visibilitychange', () => { if(!document.hidden) loadMine(); });
-    loadMine();
+    onEmployeeChange = async function(){ const r = await prev.apply(this, arguments); loadMine(); loadCoordCard(); return r; };
+    document.addEventListener('visibilitychange', () => { if(!document.hidden){ loadMine(); loadCoordCard(); } });
+    loadMine(); loadCoordCard();
   }
 
   async function loadMine(){
@@ -6218,72 +6366,228 @@ window.tazatTrackerInstall = function(T){
     const r = await apiCall({action:'getMyExpenses', empId: id});
     if(($('empSelect') || {}).value !== id) return;
     if(!r || !r.success){ card.style.display = 'none'; $('exAlert').style.display = 'none'; return; }
-    me = r; card.style.display = 'block';
+    me = r; me.empId = id; me.empName = ((roster0().find(e => e.id === id)) || {}).name || id;
+    card.style.display = 'block';
     const s = r.summary, bal = $('exBal');
     if(s.outstanding > 0){
       bal.className = 'ex-bal red';
-      bal.innerHTML = `<div class="l">Outstanding</div><div class="n">${inr(s.outstanding)}</div><div class="s">Was due ${dmy(s.dueBy)} (${s.overdueDays} day${s.overdueDays === 1 ? '' : 's'} late). Add your bills or return the cash to the admin.</div>`;
+      bal.innerHTML = `<div class="l">Outstanding</div><div class="n">${inr(s.outstanding)}</div><div class="s">Was due ${dmy(s.dueBy)} (${s.overdueDays} day${s.overdueDays === 1 ? '' : 's'} late). Add your bills or return the cash to accounts.</div>`;
       $('exAlert').innerHTML = `<i></i><span><b>Expenses outstanding: ${inr(s.outstanding)}.</b> Add your bills today.</span>`; $('exAlert').style.display = 'flex';
     } else {
       $('exAlert').style.display = 'none';
       if(s.balance > 0){
         bal.className = 'ex-bal';
-        bal.innerHTML = `<div class="l">Advance balance</div><div class="n">${inr(s.balance)}</div><div class="s">Add your bills by <b>${dmy(s.dueBy)}</b>. Left-over money moves to your next advance.</div>`;
+        bal.innerHTML = `<div class="l">Money with you</div><div class="n">${inr(s.balance)}</div><div class="s">Add your bills by <b>${dmy(s.dueBy)}</b>. Left-over money carries forward.</div>`;
       } else if(s.toPay > 0){
         bal.className = 'ex-bal green';
-        bal.innerHTML = `<div class="l">You will get with salary</div><div class="n">${inr(s.toPay)}</div><div class="s">Approved expenses paid from your own money.</div>`;
+        bal.innerHTML = `<div class="l">Company owes you</div><div class="n">${inr(s.toPay)}</div><div class="s">Approved bills paid from your own money.</div>`;
       } else {
         bal.className = 'ex-bal';
-        bal.innerHTML = `<div class="l">Advance balance</div><div class="n">${inr(0)}</div><div class="s">Nothing to account for. Spent your own money? Add it below.</div>`;
+        bal.innerHTML = `<div class="l">Money with you</div><div class="n">${inr(Math.max(0, s.balance))}</div><div class="s">${s.balance < 0 ? 'Your bills are more than the money given; they will be paid after approval.' : 'Nothing to account for. Spent your own money? Add the bill below.'}</div>`;
       }
     }
-    $('exStats').innerHTML = `<span>Waiting: <b>${inr(s.waiting)}</b> (${s.waitingCount})</span><span>Approved ${esc(r.period.label)}: <b>${inr(r.periodApproved)}</b></span>`;
-    $('exList').innerHTML = r.items.length ? r.items.slice(0, 8).map(x => `<div class="ex-item"><div class="m"><b>${esc(x.type)}${x.note ? ' · ' + esc(x.note) : ''}</b><span class="c">${dmy(x.date)}${x.status === 'Rejected' || (x.reason && x.status === 'Approved') ? ' · ' + esc(x.reason) : ''}</span></div>
+    $('exStats').innerHTML = `<span>Waiting for check: <b>${inr(s.waiting)}</b> (${s.waitingCount})</span><span>Checked: <b>${inr(s.verified)}</b></span><span>Approved ${esc(r.period.label)}: <b>${inr(r.periodApproved)}</b></span>`;
+    $('exList').innerHTML = r.items.length ? r.items.slice(0, 8).map(x => `<div class="ex-item"><div class="m"><b>${esc(what(x))}</b><span class="c">${dmy(x.date)}${x.addedBy ? ' · added by ' + esc(x.addedBy) : ''}${x.reason && (x.status === 'Rejected' || amtOf(x) < x.amount) ? ' · ' + esc(x.reason) : ''}</span></div>
         <span class="ex-amt">${inr(amtOf(x))}</span>${badge(x.status)}${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">Bill</a>` : ''}${x.status === 'Waiting' ? `<button type="button" class="lnk" data-del="${esc(x.expId)}">Remove</button>` : ''}</div>`).join('')
-      : '<div class="sc-empty">No expenses yet.</div>';
+      : '<div class="sc-empty">No bills yet.</div>';
     $('exList').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-      if(!confirm('Remove this expense?')) return;
+      if(!confirm('Remove this bill?')) return;
       const d = await apiCall({action:'deleteExpense', empId: id, expId: b.dataset.del});
       if(!d || !d.success){ alert(err(d)); return; } loadMine();
     });
   }
-
-  function addExpense(){
+  function addMine(){
     const id = ($('empSelect') || {}).value; if(!id || !me){ alert('Choose your name first.'); return; }
-    const name = ((typeof roster !== 'undefined' ? roster : []).find(e => e.id === id) || {}).name || '';
-    const ov = overlay('Add expense', `<div class="ct-sec ex-form">
-      <div class="ct-g2"><div><label for="exDate">Date</label><input type="date" id="exDate" value="${esc(me.today)}" max="${esc(me.today)}"></div>
-        <div><label for="exType">Type</label><select id="exType"><option value="">Choose…</option>${me.types.map(t => `<option>${esc(t)}</option>`).join('')}</select></div></div>
-      <div class="ct-g2"><div><label for="exAmt">Amount (₹)</label><input id="exAmt" inputmode="decimal" placeholder="e.g. 450"></div>
-        <div><label for="exNote">What was it for?</label><input id="exNote" maxlength="200" placeholder="e.g. Bike petrol, Madurai GH visit"></div></div>
-      <label for="exBill">Photo of the bill <span id="exBillReq" style="color:var(--muted);font-weight:400">(needed above ₹${me.billAbove})</span></label>
-      <input type="file" id="exBill" accept="image/*" capture="environment">
-      <div class="ex-photo" id="exPrev"></div>
-      <div class="ct-btns" style="margin-top:14px"><button type="button" class="ct-go" id="exSave">Save expense</button></div></div>`);
-    let photo = null;
-    $('exBill').onchange = () => { photo = $('exBill').files[0] || null; $('exPrev').innerHTML = photo ? `<img alt="Bill photo" src="${URL.createObjectURL(photo)}"><span>${esc(photo.name)}</span>` : ''; };
-    $('exSave').onclick = async () => {
-      const amount = parseFloat(String($('exAmt').value).replace(/[^\d.]/g, ''));
-      const type = $('exType').value, note = $('exNote').value.trim();
-      if(!type){ alert('Choose the expense type.'); return; }
-      if(!(amount > 0)){ alert('Enter the amount.'); return; }
-      if(amount > me.billAbove && !photo){ alert(`Add a photo of the bill (needed above ₹${me.billAbove}).`); return; }
-      if(type === 'Other' && !note){ alert('Write what the expense was for.'); return; }
-      const btn = $('exSave'); btn.disabled = true;
-      let billUrl = '';
-      try{
-        if(photo){
-          btn.textContent = 'Uploading bill…';
-          const up = await apiPost({action:'uploadVisitPhoto', empId: id, empName: name, hospitalName: `Bill ${type.replace(/\W+/g, ' ')} Rs ${amount}`, base64Data: await shrink(photo), mimeType:'image/jpeg'});
-          if(!up || !up.success || !up.url) throw new Error(err(up));
-          billUrl = up.url;
-        }
-        btn.textContent = 'Saving…';
-        const r = await apiCall({action:'addExpense', empId: id, date: $('exDate').value, type, amount: String(amount), note, billUrl});
-        if(!r || !r.success) throw new Error(err(r));
-        ov.remove(); loadMine();
-      }catch(e){ alert(e.message || 'Could not save. Check the internet.'); btn.disabled = false; btn.textContent = 'Save expense'; }
+    billForm({title:'Add bill', types: me.types, kmRate: me.kmRate, today: me.today, billAbove: me.billAbove, people: null, fixedId: id,
+      uploadAs: {id, name: me.empName}, send: p => apiCall(Object.assign({action:'addExpense'}, p, {empId: id})), done: loadMine});
+  }
+
+  // ---------- the accounts book (admin section + coordinator overlay) ----------
+  // mode 'admin' | 'coord'; root = element to fill; call(params) adds coordId for the coordinator
+  function makeBook(root, mode, call, coordSelf){
+    let D = null;
+    async function load(){
+      const r = await call({action:'getExpensesAdmin'});
+      if(!r || !r.success){ root.innerHTML = `<div class="sc-empty">${r && r.error === 'ADMIN_LOGIN_REQUIRED' && mode === 'coord' ? 'This phone is not set up for accounts. Ask the admin.' : 'Could not load. Check the internet and that the latest Expenses.gs is deployed.'}</div>`; return; }
+      D = r; if(mode === 'admin') window.tzExpenses = r;
+      render();
+    }
+    const people = () => {
+      const list = roster0().map(e => ({id: e.id, name: e.name}));
+      return [{id: D.adminId, name: D.adminName}].concat(list);
     };
+    function render(){
+      const t = D.totals, admin = mode === 'admin';
+      const settings = admin ? `<div class="ex-set">
+          <div><span>Accounts coordinator</span><select id="exCoord"><option value="">Not set</option>${roster0().map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></div>
+          <button type="button" class="ex-plain" id="exCoordSave">Save</button>
+          <div><span>Rate per km (₹)</span><input id="exRate" inputmode="decimal" style="width:80px" value="${esc(D.kmRate)}"></div>
+          <button type="button" class="ex-plain" id="exRateSave">Save</button></div>` : '';
+      root.innerHTML = `<p class="card-sub" style="margin-top:0">Claim period ${dmy(D.period.from)} – ${dmy(D.period.to)} (${esc(D.period.label)}). ${admin ? (D.coordName ? 'Accounts: <b>' + esc(D.coordName) + '</b> checks bills, you give the final approval.' : 'Set the accounts coordinator below.') : 'You check bills; the admin gives the final approval.'}</p>
+        ${settings}
+        <div class="ct-btns"><button type="button" class="ct-go" id="exGive">Give money</button><button type="button" class="ct-alt" id="exBillFor">Add bill for someone</button>${admin ? '<button type="button" class="ct-alt" id="exMyBill">Add my bill</button>' : ''}<button type="button" class="ct-alt" id="exCsv">Download period</button></div>
+        <div class="ex-tiles">
+          <div class="ex-tile"><div class="l">Money with staff</div><div class="n">${inr(t.withStaff)}</div><div class="l">${t.outstandingPeople ? `<span style="color:#b91c1c">${inr(t.outstanding)} outstanding</span>` : 'nothing late'}</div></div>
+          <div class="ex-tile warn"><div class="l">Bills to check</div><div class="n">${t.waitingCount}</div><div class="l">${inr(t.waiting)}</div></div>
+          <div class="ex-tile"><div class="l">Checked, waiting final approval</div><div class="n">${t.verifiedCount}</div><div class="l">${inr(t.verified)}</div></div>
+          <div class="ex-tile"><div class="l">Company to pay</div><div class="n">${inr(t.toPay)}</div><div class="l">approved, more than given</div></div></div>
+        <div class="ex-h">Bills to check <small>${admin ? (D.coordName ? 'by ' + esc(D.coordName) + ' (you can check too)' : '') : ''}</small></div><div id="exWait"></div>
+        <div class="ex-h">${admin ? 'Month-end final approval' : 'Checked – waiting for admin approval'}</div><div id="exVer"></div>
+        <div class="ex-h">Employees</div><div class="ex-tbl" id="exPeople"></div>
+        <div class="ex-h">History</div><div id="exHist"></div>`;
+      // bills to check
+      $('exWait').innerHTML = D.waiting.length ? D.waiting.map(x => {
+        const own = mode === 'coord' && x.empId === coordSelf && !x.addedBy;
+        const gps = x.type === 'Km travel' && x.gpsKm != null ? `<span class="c ${x.gpsKm && x.km > x.gpsKm * 1.5 ? 'warn' : ''}">Phone GPS that day ≈ ${x.gpsKm} km (straight lines; road km is usually a little more)</span>` : '';
+        return `<div class="ex-item"><div class="m"><b>${esc(x.empName)} · ${esc(what(x))}</b><span class="c">${dmy(x.date)}${x.addedBy ? ' · added by ' + esc(x.addedBy) : ''}</span>${gps}</div>
+          <span class="ex-amt">${inr(x.amount)}</span>${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">View bill</a>` : `<span class="c">${x.type === 'Km travel' ? 'no photo' : 'no bill'}</span>`}
+          ${own ? '<span class="c">Admin checks your own bills</span>' : `<span class="ex-act"><button type="button" class="ex-ok" data-ver="${esc(x.expId)}">Verify</button><button type="button" class="ex-plain" data-cut="${esc(x.expId)}">Lower amount</button><button type="button" class="ex-no" data-no="${esc(x.expId)}">Reject</button></span>`}</div>`;
+      }).join('') : '<div class="sc-empty">Nothing to check.</div>';
+      // verified, grouped by person
+      const groups = {};
+      D.verified.forEach(x => { (groups[x.empId] = groups[x.empId] || {empId: x.empId, name: x.empName, items: []}).items.push(x); });
+      const G = Object.values(groups).sort((a, b) => a.name.localeCompare(b.name));
+      $('exVer').innerHTML = G.length ? G.map(g => {
+        const tot = g.items.reduce((a, x) => a + amtOf(x), 0);
+        return `<div class="ex-grp" data-grp="${esc(g.empId)}"><div class="gh"><b>${esc(g.name)}</b><span class="ex-amt">${inr(tot)}</span></div>
+          ${g.items.map(x => admin ? `<label class="ck"><input type="checkbox" checked data-x="${esc(x.expId)}"><span class="m"><b style="display:block">${esc(what(x))}</b><span style="color:var(--muted);font-size:12px">${dmy(x.date)} · checked by ${esc(x.verifiedBy)}${amtOf(x) < x.amount ? ' · cut from ' + inr(x.amount) + ': ' + esc(x.reason) : ''}</span></span><span class="ex-amt">${inr(amtOf(x))}</span>${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener" style="font-weight:700;color:var(--maroon);text-decoration:none;font-size:12.5px">Bill</a>` : ''}</label>`
+            : `<div class="ex-item"><div class="m"><b>${esc(what(x))}</b><span class="c">${dmy(x.date)} · checked by ${esc(x.verifiedBy)}</span></div><span class="ex-amt">${inr(amtOf(x))}</span></div>`).join('')}
+          <div class="ex-act" style="margin-top:8px">${admin ? `<button type="button" class="ex-ok" data-fin="${esc(g.empId)}">Approve ticked</button>` : ''}<button type="button" class="ex-plain" data-st="${esc(g.empId)}">Statement</button></div></div>`;
+      }).join('') : `<div class="sc-empty">${admin ? 'Nothing waiting for your approval.' : 'Nothing waiting.'}</div>`;
+      // employees
+      const ppl = D.people.slice().sort((a, b) => b.outstanding - a.outstanding || b.balance - a.balance || a.empName.localeCompare(b.empName));
+      $('exPeople').innerHTML = ppl.length ? `<table><thead><tr><th>Employee</th><th class="r">Given</th><th class="r">Spent</th><th class="r">Balance</th><th>Status</th><th></th></tr></thead><tbody>${ppl.map(s => {
+          const st = s.outstanding ? `<span class="ct-badge red">Outstanding · ${s.overdueDays}d late</span>` : s.balance > 0 ? `<span class="ct-badge warn">With employee · due ${dmy(s.dueBy)}</span>` : s.toPay ? `<span class="ct-badge green">Pay ${inr(s.toPay)}</span>` : '<span class="ct-badge">Settled</span>';
+          return `<tr><td><b>${esc(s.empName)}</b><br><span style="font-size:12px;color:var(--muted)">${esc(s.empId === 'ADMIN' ? '' : s.empId)}</span></td><td class="r">${inr(s.given)}</td><td class="r">${inr(s.claimed)}</td><td class="r"><b>${inr(s.balance)}</b></td><td>${st}</td>
+            <td><span class="ex-act"><button type="button" class="ex-plain" data-st="${esc(s.empId)}">Statement</button><button type="button" class="ex-plain" data-adv="${esc(s.empId)}">Give money</button>${s.balance > 0 ? `<button type="button" class="ex-plain" data-ret="${esc(s.empId)}">Cash returned</button>` : ''}${s.toPay ? `<button type="button" class="ex-ok" data-paid="${esc(s.empId)}">Mark paid</button>` : ''}</span></td></tr>`;
+        }).join('')}</tbody></table>` : '<div class="sc-empty">No money given or bills yet. Use "Give money" to start.</div>';
+      // history: who gave, who checked, who approved
+      const all = D.recent.concat(D.verified);
+      const hist = all.map(x => ({w: x.decidedAt || x.verifiedAt || x.createdAt || x.date, h: `<div class="ex-item"><div class="m"><b>${esc(x.empName)} · ${esc(what(x))}</b><span class="c">${dmy(x.date)}${x.addedBy ? ' · added by ' + esc(x.addedBy) : ''}${x.verifiedBy ? ' · checked by ' + esc(x.verifiedBy) : ''}${x.status === 'Approved' ? ' · approved by admin' : x.status === 'Rejected' ? ' · rejected' : ''}${x.reason ? ' · ' + esc(x.reason) : ''}</span></div><span class="ex-amt">${inr(amtOf(x))}</span>${badge(x.status)}${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">Bill</a>` : ''}</div>`}))
+        .concat(D.ledger.map(l => ({w: l.date, h: `<div class="ex-item"><div class="m"><b>${esc(l.empName)} · ${l.kind === 'Advance' ? 'Money given' : l.kind === 'Paid' ? 'Paid' : 'Cash returned'}${l.mode ? ' · ' + esc(l.mode) : ''}</b><span class="c">${dmyIso(l.date)}${l.note ? ' · ' + esc(l.note) : ''}${l.givenBy ? ' · by ' + esc(l.givenBy) : ''}${l.dueBy ? ' · bills due ' + dmy(l.dueBy) : ''}</span></div><span class="ex-amt">${inr(l.amount)}</span>${l.receiptUrl ? `<a href="${esc(l.receiptUrl)}" target="_blank" rel="noopener">Receipt</a>` : ''}</div>`})))
+        .sort((a, b) => String(b.w).localeCompare(String(a.w))).slice(0, 40);
+      $('exHist').innerHTML = hist.length ? hist.map(h => h.h).join('') : '<div class="sc-empty">Nothing yet.</div>';
+      wire();
+    }
+    function wire(){
+      const q = s => root.querySelectorAll(s);
+      q('[data-ver]').forEach(b => b.onclick = () => verify(b.dataset.ver, 'Verified'));
+      q('[data-cut]').forEach(b => b.onclick = () => {
+        const x = D.waiting.find(w => w.expId === b.dataset.cut);
+        const a = prompt(`Verify how much? (claimed ${inr(x.amount)})`, x.amount); if(a === null) return;
+        const reason = prompt('Reason for the employee (e.g. GPS shows 60 km):', ''); if(reason === null) return;
+        verify(x.expId, 'Verified', a, reason);
+      });
+      q('[data-no]').forEach(b => b.onclick = () => { const reason = prompt('Reason for rejecting (the employee sees this):', ''); if(reason) verify(b.dataset.no, 'Rejected', '', reason); });
+      q('[data-adv]').forEach(b => b.onclick = () => money('giveAdvance', b.dataset.adv));
+      q('[data-ret]').forEach(b => b.onclick = () => money('recordReturn', b.dataset.ret));
+      q('[data-paid]').forEach(b => b.onclick = () => money('markExpensePaid', b.dataset.paid));
+      q('[data-st]').forEach(b => b.onclick = () => openStatement(call, b.dataset.st));
+      q('[data-fin]').forEach(b => b.onclick = async () => {
+        const box = root.querySelector(`[data-grp="${CSS.escape(b.dataset.fin)}"]`);
+        const boxes = [...box.querySelectorAll('input[data-x]')];
+        const ticked = boxes.filter(c => c.checked);
+        if(!ticked.length){ alert('Tick at least one bill.'); return; }
+        const sum = ticked.reduce((a, c) => a + amtOf(D.verified.find(x => x.expId === c.dataset.x)), 0);
+        if(!confirm(`Give final approval to ${ticked.length} bill${ticked.length === 1 ? '' : 's'} (${inr(sum)})?`)) return;
+        b.disabled = true;
+        const r = await call({action:'finalApproveExpenses', empId: b.dataset.fin, skip: boxes.filter(c => !c.checked).map(c => c.dataset.x).join(',')});
+        b.disabled = false;
+        if(!r || !r.success){ alert(err(r)); return; }
+        load();
+      });
+      $('exGive').onclick = () => money('giveAdvance', '');
+      $('exBillFor').onclick = () => billForm({title:'Add bill for someone', types: D.types, kmRate: D.kmRate, today: D.today, billAbove: 200, people: people(),
+        uploadAs: mode === 'admin' ? {id:'ADMIN', name:'Admin'} : {id: coordSelf, name: D.me}, send: p => call(Object.assign({action:'addExpenseFor'}, p)), done: load});
+      if($('exMyBill')) $('exMyBill').onclick = () => billForm({title:'Add my bill', types: D.types, kmRate: D.kmRate, today: D.today, billAbove: 200, people: null,
+        uploadAs: {id:'ADMIN', name:'Admin'}, send: p => call(Object.assign({action:'addMyBill'}, p)), done: load});
+      $('exCsv').onclick = csv;
+      if($('exCoord')){
+        $('exCoord').value = D.coordId || '';
+        $('exCoordSave').onclick = async () => { const r = await call({action:'setAccountsCoord', empId: $('exCoord').value}); if(!r || !r.success){ alert(err(r)); return; } alert($('exCoord').value ? `${r.name} is now the accounts coordinator. She opens Accounts from her own approved phone.` : 'Accounts coordinator removed.'); load(); };
+        $('exRateSave').onclick = async () => { const r = await call({action:'setKmRate', rate: $('exRate').value.replace(/[^\d.]/g, '')}); if(!r || !r.success){ alert(err(r)); return; } alert(`New km bills use ₹${r.kmRate} per km.`); load(); };
+      }
+    }
+    async function verify(expId, decision, amount, reason){
+      const r = await call({action:'verifyExpense', expId, decision, amount: amount == null ? '' : String(amount), reason: reason || ''});
+      if(!r || !r.success){ alert(err(r)); return; } load();
+    }
+    function money(action, empId){
+      const s = D && D.people.find(p => p.empId === empId) || {};
+      const title = action === 'giveAdvance' ? 'Give money' : action === 'recordReturn' ? 'Cash returned' : 'Mark paid';
+      const def = action === 'recordReturn' ? s.balance : action === 'markExpensePaid' ? s.toPay : '';
+      const ov = overlay(title, `<div class="ct-sec ex-form">
+        <label for="exWho">To / from</label><select id="exWho"><option value="">Choose…</option>${people().map(e => `<option value="${esc(e.id)}">${esc(e.name)}${e.id === 'ADMIN' ? '' : ' (' + esc(e.id) + ')'}</option>`).join('')}</select>
+        <div class="ct-g2"><div><label for="exM">Amount (₹)</label><input id="exM" inputmode="decimal" value="${esc(def || '')}"></div>
+          <div><label for="exMode">How</label><select id="exMode">${D.modes.map(m => `<option>${esc(m)}</option>`).join('')}${action === 'markExpensePaid' ? '<option selected>Salary</option>' : ''}</select></div></div>
+        <label for="exMN">${action === 'giveAdvance' ? 'What is it for?' : 'Note'}</label><input id="exMN" maxlength="120" placeholder="${action === 'giveAdvance' ? 'e.g. Theni visits this week / urgent Magnific payment' : action === 'markExpensePaid' ? 'Paid with salary – ' + esc(D.period.label) : 'optional'}">
+        <label for="exRc">Receipt / UPI screenshot (optional)</label><input type="file" id="exRc" accept="image/*">
+        ${action === 'giveAdvance' ? '<div class="ct-note">Bills are due within 4 days. Any left-over balance carries forward.</div>' : ''}
+        <div class="ct-btns" style="margin-top:14px"><button type="button" class="ct-go" id="exMSave">Save</button></div></div>`);
+      if(empId) $('exWho').value = empId;
+      $('exMSave').onclick = async () => {
+        if(!$('exWho').value){ alert('Choose the person.'); return; }
+        if(action === 'giveAdvance' && !$('exMN').value.trim()){ alert('Write what the money is for.'); return; }
+        const b = $('exMSave'); b.disabled = true;
+        try{
+          let receiptUrl = '';
+          const f = $('exRc').files[0];
+          if(f){ b.textContent = 'Uploading…'; receiptUrl = await upload(f, mode === 'admin' ? 'ADMIN' : coordSelf, mode === 'admin' ? 'Admin' : D.me, 'Receipt'); }
+          b.textContent = 'Saving…';
+          const r = await call({action, empId: $('exWho').value, amount: $('exM').value.replace(/[^\d.]/g, ''), mode: $('exMode').value, note: $('exMN').value.trim(), receiptUrl});
+          if(!r || !r.success) throw new Error(err(r));
+          ov.remove(); load();
+        }catch(e){ alert(e.message || 'Could not save.'); b.disabled = false; b.textContent = 'Save'; }
+      };
+    }
+    function csv(){
+      if(!D) return;
+      const inPer = x => x.date >= D.period.from && x.date <= D.period.to;
+      const rows = [['Employee', 'EmpID', 'Date', 'Type', 'Km', 'Rate', 'From - to', 'Note', 'Claimed', 'Counted', 'Status', 'Checked by', 'Added by', 'Reason', 'Bill']]
+        .concat(D.waiting.concat(D.verified, D.recent).filter(inPer).map(x => [x.empName, x.empId, x.date, x.type, x.km || '', x.rate || '', x.route, x.note, x.amount, amtOf(x), STATUS[x.status] || x.status, x.verifiedBy, x.addedBy, x.reason, x.billUrl]))
+        .concat([[], ['Money given / returned'], ['Employee', 'EmpID', 'Date', 'Kind', 'Amount', 'How', 'By', 'Note', 'Receipt']])
+        .concat(D.ledger.filter(l => l.day >= D.period.from && l.day <= D.period.to).map(l => [l.empName, l.empId, l.day, l.kind === 'Advance' ? 'Money given' : l.kind, l.amount, l.mode, l.givenBy, l.note, l.receiptUrl]))
+        .concat([[], ['Employee', 'EmpID', 'Given', 'Spent', 'Balance', 'Outstanding', 'Company to pay']])
+        .concat(D.people.map(s => [s.empName, s.empId, s.given, s.claimed, s.balance, s.outstanding, s.toPay]));
+      const text = rows.map(r => r.map(v => { v = String(v == null ? '' : v); if(/^[=+\-@]/.test(v) && isNaN(+v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], {type:'text/csv'}));
+      a.download = `TAZAT expenses ${D.period.label}.csv`; a.click();
+    }
+    return {load, money: a => money(a, ''), get data(){ return D; }};
+  }
+
+  // ---------- Accounts coordinator: card on her own phone ----------
+  let coordInfo = null;
+  async function loadCoordCard(){
+    const panelEl = $('punchPanel'); if(!panelEl) return;
+    let card = $('acCard');
+    const id = ($('empSelect') || {}).value;
+    if(!id){ if(card) card.style.display = 'none'; return; }
+    if(!coordInfo){ const r = await apiCall({action:'getAccountsCoord'}); coordInfo = r && r.success ? r : {empId:''}; }
+    if(coordInfo.empId !== id){ if(card) card.style.display = 'none'; return; }
+    if(!card){
+      card = document.createElement('div'); card.className = 'card'; card.id = 'acCard';
+      card.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></span>Accounts</div>
+        <div class="ac-nums" id="acNums"><div><span>Loading…</span></div></div>
+        <div class="ct-btns"><button type="button" class="ct-go" id="acOpen">Open accounts</button><button type="button" class="ct-alt" id="acGive">Give money</button></div>`;
+      const ex = $('exCard');
+      if(ex) ex.parentNode.insertBefore(card, ex); else panelEl.appendChild(card);
+      $('acOpen').onclick = openCoordBook;
+      $('acGive').onclick = () => { const b = openCoordBook(); b.ready.then(() => b.book.money('giveAdvance')); };
+    }
+    card.style.display = 'block';
+    const r = await apiCall({action:'getExpensesAdmin', coordId: id});
+    if(!r || !r.success){ $('acNums').innerHTML = `<div><span>${r && r.error === 'ADMIN_LOGIN_REQUIRED' ? 'Use your own approved phone (Link this phone) to open accounts.' : 'Could not load.'}</span></div>`; return; }
+    const t = r.totals;
+    $('acNums').innerHTML = `<div class="${t.waitingCount ? 'warn' : ''}"><span>Bills to check</span><b>${t.waitingCount}</b></div><div><span>Money with staff</span><b>${inr(t.withStaff)}</b></div><div><span>Waiting admin approval</span><b>${t.verifiedCount}</b></div>`;
+  }
+  function openCoordBook(){
+    const id = ($('empSelect') || {}).value;
+    const ov = overlay('Accounts', '<div id="acRoot"><div class="loading">Loading…</div></div>');
+    const call = p => apiCall(Object.assign({coordId: id}, p));
+    const book = makeBook(ov.querySelector('#acRoot'), 'coord', call, id);
+    const x = ov.querySelector('[data-x]'); const close = x.onclick; x.onclick = () => { close(); loadCoordCard(); };
+    return {book, ready: book.load()};
   }
 
   // ---------- Admin > Expenses ----------
@@ -6298,93 +6602,13 @@ window.tazatTrackerInstall = function(T){
   const sec = document.createElement('section');
   sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'expenses');
   sec.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg></span>Expenses</div>
-    <p class="card-sub" id="exPer">Advances, bills and what to pay with salary.</p>
-    <div class="ct-btns"><button type="button" class="ct-go" id="exGive">Give advance</button><button type="button" class="ct-alt" id="exCsv">Download this period</button></div>
-    <div class="ex-tiles"><div class="ex-tile red"><div class="l">Outstanding</div><div class="n" id="exTOut">–</div><div class="l" id="exTOutS"></div></div>
-      <div class="ex-tile"><div class="l">Waiting for approval</div><div class="n" id="exTWait">–</div><div class="l" id="exTWaitS"></div></div>
-      <div class="ex-tile"><div class="l">Pay with salary</div><div class="n" id="exTPay">–</div><div class="l">approved, more than advances</div></div></div>
-    <div class="ex-h">Waiting for approval</div><div id="exWait"><div class="loading">Loading…</div></div>
-    <div class="ex-h">Employees</div><div class="ex-tbl" id="exPeople"></div>
-    <div class="ex-h">History</div><div id="exHist"></div>`;
+    <div id="exAdminRoot"><div class="loading">Loading…</div></div>`;
   team.parentNode.insertBefore(sec, team.nextSibling);
-  let D = null;
-
-  async function load(){
-    const r = await apiCall({action:'getExpensesAdmin'});
-    if(!r || !r.success){ $('exWait').innerHTML = '<div class="sc-empty">Could not load. Check the internet and that the latest Expenses.gs is deployed.</div>'; return; }
-    D = r; window.tzExpenses = r;
-    const t = r.totals;
-    $('exPer').textContent = `Claim period ${dmy(r.period.from)} – ${dmy(r.period.to)} (${r.period.label}). Summary e-mail goes out on the 26th.`;
-    $('exTOut').textContent = inr(t.outstanding); $('exTOutS').textContent = t.outstandingPeople ? `${t.outstandingPeople} ${t.outstandingPeople === 1 ? 'person' : 'people'} · more than 4 days` : 'none';
-    $('exTWait').textContent = inr(t.waiting); $('exTWaitS').textContent = `${t.waitingCount} claim${t.waitingCount === 1 ? '' : 's'}`;
-    $('exTPay').textContent = inr(t.toPay);
-    $('snExp').textContent = t.waitingCount || '';
-    $('exWait').innerHTML = r.waiting.length ? r.waiting.map(x => `<div class="ex-item"><div class="m"><b>${esc(x.empName)} · ${esc(x.type)}</b><span class="c">${dmy(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</span></div>
-        <span class="ex-amt">${inr(x.amount)}</span>${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">View bill</a>` : '<span class="c">no bill</span>'}
-        <span class="ex-act"><button type="button" class="ex-ok" data-ok="${esc(x.expId)}">Approve</button><button type="button" class="ex-plain" data-cut="${esc(x.expId)}">Change amount</button><button type="button" class="ex-no" data-no="${esc(x.expId)}">Reject</button></span></div>`).join('')
-      : '<div class="sc-empty">Nothing waiting.</div>';
-    const ppl = r.people.slice().sort((a, b) => b.outstanding - a.outstanding || b.toPay - a.toPay || a.empName.localeCompare(b.empName));
-    $('exPeople').innerHTML = ppl.length ? `<table><thead><tr><th>Employee</th><th class="r">Given</th><th class="r">Spent</th><th class="r">Balance</th><th>Status</th><th></th></tr></thead><tbody>${ppl.map(s => {
-        const st = s.outstanding ? `<span class="ct-badge red">Outstanding · ${s.overdueDays}d late</span>` : s.balance > 0 ? `<span class="ct-badge warn">Due ${dmy(s.dueBy)}</span>` : s.toPay ? `<span class="ct-badge green">Pay ${inr(s.toPay)} with salary</span>` : '<span class="ct-badge">Settled</span>';
-        return `<tr><td><b>${esc(s.empName)}</b><br><span class="c" style="font-size:12px;color:var(--muted)">${esc(s.empId)}</span></td><td class="r">${inr(s.given)}</td><td class="r">${inr(s.claimed)}</td><td class="r"><b>${inr(s.balance)}</b></td><td>${st}</td>
-          <td><span class="ex-act"><button type="button" class="ex-plain" data-adv="${esc(s.empId)}">Advance</button>${s.balance > 0 ? `<button type="button" class="ex-plain" data-ret="${esc(s.empId)}">Cash returned</button>` : ''}${s.toPay ? `<button type="button" class="ex-ok" data-paid="${esc(s.empId)}">Mark paid</button>` : ''}</span></td></tr>`;
-      }).join('')}</tbody></table>` : '<div class="sc-empty">No advances or expenses yet. Use "Give advance" to start.</div>';
-    const hist = r.recent.map(x => ({w: x.createdAt || x.date, h: `<div class="ex-item"><div class="m"><b>${esc(x.empName)} · ${esc(x.type)}</b><span class="c">${dmy(x.date)}${x.note ? ' · ' + esc(x.note) : ''}${x.reason ? ' · ' + esc(x.reason) : ''}</span></div><span class="ex-amt">${inr(amtOf(x))}</span>${badge(x.status)}${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">Bill</a>` : ''}</div>`}))
-      .concat(r.ledger.map(l => ({w: l.date, h: `<div class="ex-item"><div class="m"><b>${esc(l.empName)} · ${l.kind === 'Advance' ? 'Advance given' : l.kind === 'Paid' ? 'Paid with salary' : 'Cash returned'}</b><span class="c">${dmy(l.date)}${l.note ? ' · ' + esc(l.note) : ''}${l.dueBy ? ' · due ' + dmy(l.dueBy) : ''}</span></div><span class="ex-amt">${inr(l.amount)}</span></div>`})))
-      .sort((a, b) => String(b.w).localeCompare(String(a.w))).slice(0, 30);
-    $('exHist').innerHTML = hist.length ? hist.map(h => h.h).join('') : '<div class="sc-empty">Nothing yet.</div>';
-    sec.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => decide(b.dataset.ok, 'Approved'));
-    sec.querySelectorAll('[data-cut]').forEach(b => b.onclick = () => {
-      const x = D.waiting.find(w => w.expId === b.dataset.cut);
-      const a = prompt(`Approve how much? (claimed ${inr(x.amount)})`, x.amount); if(a === null) return;
-      const reason = prompt('Reason for the employee (e.g. fuel limit ₹1000):', ''); if(reason === null) return;
-      decide(x.expId, 'Approved', a, reason);
-    });
-    sec.querySelectorAll('[data-no]').forEach(b => b.onclick = () => { const reason = prompt('Reason for rejecting (the employee sees this):', ''); if(reason) decide(b.dataset.no, 'Rejected', '', reason); });
-    sec.querySelectorAll('[data-adv]').forEach(b => b.onclick = () => money('giveAdvance', b.dataset.adv));
-    sec.querySelectorAll('[data-ret]').forEach(b => b.onclick = () => money('recordReturn', b.dataset.ret));
-    sec.querySelectorAll('[data-paid]').forEach(b => b.onclick = () => money('markExpensePaid', b.dataset.paid));
-  }
-  async function decide(expId, decision, amount, reason){
-    const r = await apiCall({action:'decideExpense', expId, decision, amount: amount == null ? '' : String(amount), reason: reason || ''});
-    if(!r || !r.success){ alert(err(r)); return; } load();
-  }
-  function money(action, empId){
-    const s = D && D.people.find(p => p.empId === empId) || {};
-    const names = (typeof roster !== 'undefined' ? roster : []).slice().sort((a, b) => a.name.localeCompare(b.name));
-    const title = action === 'giveAdvance' ? 'Give advance' : action === 'recordReturn' ? 'Cash returned' : 'Mark paid with salary';
-    const def = action === 'recordReturn' ? s.balance : action === 'markExpensePaid' ? s.toPay : '';
-    const ov = overlay(title, `<div class="ct-sec ex-form">
-      <label for="exWho">Employee</label><select id="exWho"><option value="">Choose…</option>${names.map(e => `<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.id)})</option>`).join('')}</select>
-      <div class="ct-g2"><div><label for="exM">Amount (₹)</label><input id="exM" inputmode="decimal" value="${esc(def || '')}"></div>
-        <div><label for="exMN">Note</label><input id="exMN" maxlength="120" placeholder="${action === 'giveAdvance' ? 'e.g. Madurai visit' : action === 'markExpensePaid' ? 'Paid with salary – ' + esc(D ? D.period.label : '') : 'optional'}"></div></div>
-      ${action === 'giveAdvance' ? '<div class="ct-note">The employee must add bills within 4 days. Any left-over balance moves into this advance.</div>' : ''}
-      <div class="ct-btns" style="margin-top:14px"><button type="button" class="ct-go" id="exMSave">Save</button></div></div>`);
-    if(empId) $('exWho').value = empId;
-    $('exMSave').onclick = async () => {
-      if(!$('exWho').value){ alert('Choose the employee.'); return; }
-      $('exMSave').disabled = true;
-      const r = await apiCall({action, empId: $('exWho').value, amount: $('exM').value.replace(/[^\d.]/g, ''), note: $('exMN').value.trim()});
-      $('exMSave').disabled = false;
-      if(!r || !r.success){ alert(err(r)); return; }
-      ov.remove(); load();
-    };
-  }
-  $('exGive').onclick = () => money('giveAdvance', '');
-  $('exCsv').onclick = () => {
-    if(!D) return;
-    const inPer = x => x.date >= D.period.from && x.date <= D.period.to;
-    const rows = [['Employee', 'EmpID', 'Date', 'Type', 'Note', 'Claimed', 'Approved', 'Status', 'Reason', 'Bill']]
-      .concat(D.waiting.concat(D.recent).filter(inPer).map(x => [x.empName, x.empId, x.date, x.type, x.note, x.amount, x.status === 'Approved' ? amtOf(x) : '', x.status, x.reason, x.billUrl]))
-      .concat([[], ['Employee', 'EmpID', 'Given', 'Spent', 'Balance', 'Outstanding', 'Pay with salary']])
-      .concat(D.people.map(s => [s.empName, s.empId, s.given, s.claimed, s.balance, s.outstanding, s.toPay]));
-    const csv = rows.map(r => r.map(v => { v = String(v == null ? '' : v); if(/^[=+\-@]/.test(v) && isNaN(+v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], {type:'text/csv'}));
-    a.download = `TAZAT expenses ${D.period.label}.csv`; a.click();
-  };
-  window.tzExpensesOpen = action => { showAdminSection('expenses'); if(action === 'give') setTimeout(() => money('giveAdvance', ''), 200); };
+  const adminBook = makeBook($('exAdminRoot'), 'admin', p => apiCall(p), '');
+  const loadAdmin = async () => { await adminBook.load(); const d = adminBook.data; if(d && d.totals) $('snExp').textContent = (d.totals.verifiedCount || '') || ''; };
+  window.tzExpensesOpen = action => { showAdminSection('expenses'); if(action === 'give') setTimeout(() => adminBook.money('giveAdvance'), 600); };
   const origShow = showAdminSection;
-  showAdminSection = function(s){ const r = origShow.apply(this, arguments); if(s === 'expenses') load(); return r; };
+  showAdminSection = function(s){ const r = origShow.apply(this, arguments); if(s === 'expenses') loadAdmin(); return r; };
   if(currentAdminSection() === 'expenses') showAdminSection('expenses');
 })();
 </script>
@@ -6771,6 +6995,12 @@ window.tazatTrackerInstall = function(T){
   #dbTopOut{display:none;margin-left:auto;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1.5px solid var(--maroon);background:#fff;color:var(--maroon);font-weight:800;font-size:13px;cursor:pointer;width:auto;}
   #dbTopOut svg{width:16px;height:16px;}
   body.tz-admin-open #dbTopOut{display:inline-flex;}
+  #dbTopRefresh{display:none;margin-left:auto;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border-radius:999px;border:1.5px solid var(--border);background:#fff;color:var(--maroon);cursor:pointer;}
+  #dbTopRefresh svg{width:19px;height:19px;}
+  #dbTopRefresh.spin svg{animation:dbSpin .8s linear infinite;}
+  @keyframes dbSpin{to{transform:rotate(360deg);}}
+  body.tz-admin-open #dbTopRefresh{display:inline-flex;}
+  body.tz-admin-open #dbTopRefresh + #dbTopOut{margin-left:8px;}
   body.tz-admin-open .appbar .brand-text{display:none;}
 </style>
 <script>
@@ -6825,6 +7055,12 @@ window.tazatTrackerInstall = function(T){
       const top = document.createElement('button'); top.type = 'button'; top.id = 'dbTopOut';
       top.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Sign out';
       top.onclick = () => adminSignOut();
+      // Refresh: reload the page and come straight back to the same admin section
+      const ref = document.createElement('button'); ref.type = 'button'; ref.id = 'dbTopRefresh';
+      ref.setAttribute('aria-label', 'Refresh'); ref.title = 'Refresh';
+      ref.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+      ref.onclick = () => { ref.classList.add('spin'); try{ sessionStorage.setItem('tz_reopen_admin', '1'); }catch(e){} location.reload(); };
+      bar.appendChild(ref);
       bar.appendChild(top);
       const watch = () => document.body.classList.toggle('tz-admin-open',
         $('adminPanel').style.display !== 'none' && $('adminContent').style.display !== 'none');
@@ -6835,7 +7071,24 @@ window.tazatTrackerInstall = function(T){
     head.appendChild(acts);
     $('dbNewCall').onclick = () => { showAdminSection('calls'); setTimeout(() => { const b = $('scNewBtn'); if(b) b.click(); }, 300); };
     $('dbReport').onclick = go('reports');
+    // Title follows the open section (Dashboard, Team, Expenses, ...)
+    const h2 = head.querySelector('h2');
+    const titleFor = s => { if(s === 'home') return 'Dashboard';
+      const b = document.querySelector(`#adminSubnav .subnav-btn[data-sec="${s}"]`);
+      if(!b) return 'Dashboard';
+      const c = b.cloneNode(true); c.querySelectorAll('.subnav-count').forEach(n => n.remove());
+      return c.textContent.trim() || 'Dashboard'; };
+    const prevShow = showAdminSection;
+    showAdminSection = function(s){ const r = prevShow.apply(this, arguments); h2.textContent = titleFor(s); return r; };
+    setTimeout(() => { h2.textContent = titleFor(currentAdminSection()); }, 0);
   }
+  // after a Refresh, open Admin again (the PIN session is still valid)
+  try{
+    if(sessionStorage.getItem('tz_reopen_admin') === '1'){
+      sessionStorage.removeItem('tz_reopen_admin');
+      setTimeout(() => { if(sessionStorage.getItem('tazat_admin_unlocked') === 'true' && typeof switchTab === 'function'){ switchTab('admin'); showAdminSection(currentAdminSection()); } }, 300);
+    }
+  }catch(e){}
 
   // ---- the home section ----
   const sec = document.createElement('section');
@@ -7660,8 +7913,10 @@ window.tazatTrackerInstall = function(T){
     box.innerHTML = `<div class="tk-h">Team heads</div>
       <div class="hd-heads" id="hdHeads"></div>
       <div class="hd-form" id="hdForm">
-        <b>Give a task to a team head</b>
-        <label for="hdTeam">Team</label><select id="hdTeam"><option value="C1-Calibration">Calibration</option><option value="R2-Rental">Rental</option></select>
+        <b>Give a task</b>
+        <label for="hdTeam">Send to</label><select id="hdTeam"><option value="C1-Calibration">Calibration head (they assign it)</option><option value="R2-Rental">Rental head (they assign it)</option><option value="DIRECT">One person directly (any team)</option></select>
+        <div id="hdWhoBox" style="display:none"><label for="hdWho">Person</label><select id="hdWho"></select></div>
+        <label for="hdKind">Type of task</label><select id="hdKind"><option>Hospital visit</option><option>Calibration</option><option>Rental</option><option>Payment collection</option><option>Delivery</option><option>Office work</option><option>Other</option></select>
         <label for="hdWhat">What needs to be done</label><textarea id="hdWhat" rows="3" maxlength="500" placeholder="e.g. Deliver 2 oxygen concentrators and collect the old ones"></textarea>
         <label for="hdFac">Hospital / place (optional)</label><input id="hdFac" maxlength="120" placeholder="e.g. City Hospital">
         <label for="hdDue">Due date</label><input type="date" id="hdDue">
@@ -7674,8 +7929,8 @@ window.tazatTrackerInstall = function(T){
     function render(){
       const H = (last && last.heads) || [];
       $('hdHeads').innerHTML = H.map(h => `<div class="hd-head"><h4>${esc(h.team)}</h4>
-        <div class="who">${h.headName ? 'Head: <b>' + esc(h.headName) + '</b>' : 'No head yet. Set one in Team (Make head).'}</div>
-        <div class="hd-nums">${[['given','Given'],['waiting','Waiting to assign'],['assigned','Assigned'],['done','Done'],['overdue','Overdue']].map(([k, l]) =>
+        <div class="who">${h.direct ? 'Tasks you gave straight to one person' : h.headName ? 'Head: <b>' + esc(h.headName) + '</b>' : 'No head yet. Set one in Team (Make head).'}</div>
+        <div class="hd-nums">${[['given','Given'],['waiting','Waiting to assign'],['assigned','Assigned'],['done','Done'],['overdue','Overdue']].filter(([k]) => !(h.direct && k === 'waiting')).map(([k, l]) =>
           `<button type="button" data-d="${h.dept}" data-k="${k}" class="${k === 'overdue' && h[k] ? 'red' : ''}${pick && pick.d === h.dept && pick.k === k ? ' on' : ''}"><b>${h[k]}</b>${l}</button>`).join('')}</div>
         <button type="button" class="hd-give" data-d="${h.dept}">+ Give task</button></div>`).join('');
       $('hdHeads').querySelectorAll('.hd-nums button').forEach(b => b.onclick = () => { pick = pick && pick.d === b.dataset.d && pick.k === b.dataset.k ? null : {d:b.dataset.d, k:b.dataset.k}; render(); });
@@ -7688,19 +7943,28 @@ window.tazatTrackerInstall = function(T){
         ${dueBadge(x)}<span class="tk-main" style="flex:0 0 auto"><span>${x.assignedTo ? esc(x.assignedName) : 'Waiting with ' + esc(x.headName || 'head')}</span></span></div>`).join('')
         : '<div class="sc-empty">No tasks here.</div>'}</div>`;
     }
+    function people(){
+      const R = (typeof roster !== 'undefined' ? roster : []).slice().sort((a, b) => a.name.localeCompare(b.name));
+      $('hdWho').innerHTML = '<option value="">Choose…</option>' + R.map(e => `<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.id)})</option>`).join('');
+    }
+    $('hdTeam').onchange = () => { const d = $('hdTeam').value === 'DIRECT'; $('hdWhoBox').style.display = d ? 'block' : 'none'; if(d && !$('hdWho').options.length) people(); };
     function openForm(dept){
-      $('hdTeam').value = dept; $('hdWhat').value = ''; $('hdFac').value = '';
+      $('hdTeam').value = dept; $('hdWhat').value = ''; $('hdFac').value = ''; people(); $('hdTeam').onchange();
+      $('hdKind').value = dept === 'R2-Rental' ? 'Rental' : dept === 'C1-Calibration' ? 'Calibration' : 'Office work';
       $('hdDue').value = dkey(new Date(Date.now() + 2 * 86400000)); $('hdDue').min = dkey(new Date());
       $('hdForm').classList.add('show'); $('hdWhat').focus();
     }
     $('hdCancel').onclick = () => $('hdForm').classList.remove('show');
     $('hdSend').onclick = async () => {
-      const b = $('hdSend'); b.disabled = true;
-      const r = await apiCall({action:'giveTask', dept:$('hdTeam').value, detail:$('hdWhat').value.trim(), facility:$('hdFac').value.trim(), dueDate:$('hdDue').value});
+      const b = $('hdSend');
+      const direct = $('hdTeam').value === 'DIRECT';
+      if(direct && !$('hdWho').value){ alert('Choose the person.'); return; }
+      b.disabled = true;
+      const r = await apiCall({action:'giveTask', dept: direct ? '' : $('hdTeam').value, toEmpId: direct ? $('hdWho').value : '', kind:$('hdKind').value, detail:$('hdWhat').value.trim(), facility:$('hdFac').value.trim(), dueDate:$('hdDue').value});
       b.disabled = false;
       if(!r || !r.success){ alert(err(r)); return; }
       $('hdForm').classList.remove('show');
-      alert(`Task given to ${r.headName}. They will assign it to their crew.`);
+      alert(direct ? `Task given to ${r.toName}. It shows in their My tasks.` : `Task given to ${r.headName}. They will assign it to their crew.`);
       showAdminSection('tasks');
     };
     // reuse the Tasks page's own getTasks answer
