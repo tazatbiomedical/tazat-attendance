@@ -4793,7 +4793,8 @@ window.tazatTrackerInstall = function(T){
     $('fcSugg').querySelectorAll('button').forEach(b => b.onclick = () => editFacility({name: data.suggestions[+b.dataset.i].name}));
     const list = $('fcList'); list.className = 'fc-list';
     if(!rows.length){ list.innerHTML = `<div class="fc-empty">${all.length ? 'No facility matches.' : 'No facilities yet. Tap <b>+ Add facility</b>, or add the places from visits above.'}</div>`; return; }
-    list.innerHTML = rows.map(f => `
+    const total = rows.length; rows.splice(150);
+    list.innerHTML = (total > rows.length ? `<div class="fc-empty" style="padding:6px">Showing ${rows.length} of ${total}. Search or choose a district to see the rest.</div>` : '') + rows.map(f => `
       <button type="button" class="fc-card" data-id="${esc(f.facId)}">
         <span class="fc-ic">${svg(ICON[f.type] || ICON.Hospital)}</span>
         <span class="fc-main"><b>${esc(f.name)}${f.keyAccount === 'Yes' ? ' ★' : ''}</b>
@@ -4801,6 +4802,7 @@ window.tazatTrackerInstall = function(T){
           <span>${f.visits ? `${f.visits} visit${f.visits > 1 ? 's' : ''} · last ${esc(nice(f.lastVisit))}${f.lastVisitBy ? ' by ' + esc(f.lastVisitBy) : ''}` : 'Not visited yet'}</span></span>
         <span class="fc-tags">${f.equipment.length ? `<span class="fc-badge brand">${f.equipment.length} machine${f.equipment.length > 1 ? 's' : ''}</span>` : ''}
           ${f.calDue ? `<span class="fc-badge warn">${f.calDue} calibration${f.calDue > 1 ? 's' : ''} due</span>` : ''}
+          ${f.fuLate ? `<span class="fc-badge red">Follow-up late</span>` : f.fuOpen ? `<span class="fc-badge warn">Follow-up ${esc(nice(f.fuNext))}</span>` : ''}
           ${f.visitsThisMonth ? '<span class="fc-badge green">Visited this month</span>' : ''}</span>
       </button>`).join('');
     list.querySelectorAll('.fc-card').forEach(c => c.onclick = () => openFacility(c.dataset.id));
@@ -4823,7 +4825,8 @@ window.tazatTrackerInstall = function(T){
       <p class="card-sub">${esc(f.type)} · ${esc(f.district)} · ${esc(f.facId)}</p>
       <dl class="fc-kv">
         <dt>Address</dt><dd>${esc([f.area, f.address, f.pincode].filter(Boolean).join(', ') || '—')}</dd>
-        <dt>Visits</dt><dd>${f.visits ? `${f.visits} · last ${esc(nice(f.lastVisit))}${f.lastVisitBy ? ' by ' + esc(f.lastVisitBy) : ''}` : 'Not visited yet'}</dd>
+        <dt>Visits</dt><dd>${f.visits ? `${f.visits} · last ${esc(nice(f.lastVisit))}${f.lastVisitBy ? ' by ' + esc(f.lastVisitBy) : ''}` : 'Not visited yet'}${f.lastPhotoAt ? ` · last photo ${esc(nice(f.lastPhotoAt))}` : ''}</dd>
+        ${f.fuOpen ? `<dt>Follow-up</dt><dd style="color:${f.fuLate ? '#991b1b' : '#8a5a00'};font-weight:700">${f.fuOpen} open · next ${esc(nice(f.fuNext))}${f.fuLate ? ' · LATE' : ''}</dd>` : ''}
         <dt>Contacts</dt><dd>${contacts.length ? contacts.map(c => { const ph = (c.match(/\+?\d[\d\s-]{7,}/) || [''])[0].replace(/[\s-]/g, ''); return esc(c) + (ph ? ` · <a href="tel:${esc(ph)}">Call</a>` : ''); }).join('<br>') : '—'}</dd>
         ${f.notes ? `<dt>Notes</dt><dd>${esc(f.notes)}</dd>` : ''}
       </dl>
@@ -4833,7 +4836,8 @@ window.tazatTrackerInstall = function(T){
           <span>SN ${esc(q.serial || '—')}${q.department ? ' · ' + esc(q.department) : ''}${q.idName ? ' · ' + esc(q.idName) : ''} · ${esc(q.ownership)}</span>
           <span>Last calibration ${esc(nice(q.lastCal))} · next <b style="display:inline;font-size:12px;color:${q.overdue ? '#991b1b' : q.dueSoon ? '#8a5a00' : 'inherit'}">${esc(nice(q.nextCal))}</b>${q.contractEnd ? ' · AMC/rental ends ' + esc(nice(q.contractEnd)) : ''}</span></span>
           <button type="button" class="small-btn" data-eq="${i}" style="margin:0">Edit</button></div>`).join('') : '<div class="fc-empty" style="padding:10px">No machines yet.</div>'}</div>
-      <div class="fc-btns"><button type="button" class="fc-cancel">Close</button><button type="button" class="fc-save" id="fcEditF">Edit facility</button></div>`);
+      <div class="fc-btns"><button type="button" class="fc-cancel">Close</button>${window.fuHistory ? '<button type="button" class="fc-cancel" id="fcHist" style="background:var(--brand-soft) !important;color:var(--maroon) !important">Full history</button>' : ''}<button type="button" class="fc-save" id="fcEditF">Edit facility</button></div>`);
+    if($('fcHist')) $('fcHist').onclick = e => { e.stopPropagation(); ov.remove(); window.fuHistory(f.name); };
     $('fcEditF').onclick = () => { ov.remove(); editFacility(f); };
     $('fcAddEq').onclick = () => { ov.remove(); editEquipment(f, {}); };
     ov.querySelectorAll('[data-eq]').forEach(b => b.onclick = () => { ov.remove(); editEquipment(f, f.equipment[+b.dataset.eq]); });
@@ -5196,7 +5200,10 @@ window.tazatTrackerInstall = function(T){
       const c = calls[+b.dataset.i], req = {action:'updateCall', empId: who, callId: c.callId, step: b.dataset.step};
       if(b.dataset.res){
         req.result = b.dataset.res;
-        if(req.result !== 'Fixed'){ const n = prompt(req.result === 'Needs part' ? 'Which part is needed?' : 'Why is a revisit needed?'); if(!n) return; req.note = n; }
+        if(req.result !== 'Fixed'){
+          if(typeof window.fuAskDate === 'function'){ const a = await window.fuAskDate(req.result === 'Needs part' ? 'Needs part: when to go back?' : 'Revisit: when to go back?'); if(!a) return; req.note = a.note; req.nextDate = a.date; }
+          else { const n = prompt(req.result === 'Needs part' ? 'Which part is needed?' : 'Why is a revisit needed?'); if(!n) return; req.note = n; }
+        }
       }
       b.disabled = true;
       const res = await apiCall(req);
@@ -5317,12 +5324,13 @@ window.tazatTrackerInstall = function(T){
       $('tkList').className = '';
       $('tkList').innerHTML = rows.length ? rows.map((x, i) => `<div class="tk-row">
         <span class="tk-badge ${x.type === 'Calibration' ? 'brand' : ''}">${esc(x.type)}</span>
-        <div class="tk-main"><b>${esc(x.facility)}</b><span>${esc(x.detail)}</span>${x.reason ? `<span>Reason: ${esc(x.reason)}</span>` : ''}</div>
+        <div class="tk-main"><b>${esc(x.facility || x.detail)}</b><span>${x.facility ? esc(x.detail) : ''}${x.headName ? (x.facility ? ' · ' : '') + 'Head: ' + esc(x.headName) : ''}</span>${x.reason ? `<span>Reason: ${esc(x.reason)}</span>` : ''}</div>
         <span class="tk-badge ${x.overdue ? 'red' : x.status === 'Done' ? (x.late ? 'warn' : 'green') : ''}">${x.status === 'Done' ? (x.late ? 'Done late' : 'Done') : x.overdue ? 'Overdue · ' + esc(nice(x.dueDate)) : 'Due ' + esc(nice(x.dueDate))}</span>
-        ${x.status === 'Open' ? `<select data-i="${i}" aria-label="Engineer">${D.engineers.map(e => `<option value="${esc(e.id)}" ${e.id === x.assignedTo ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>` : `<span class="tk-main" style="flex:0 0 auto"><span>${esc(x.assignedName)}</span></span>`}
+        ${x.status === 'Open' ? `<select data-i="${i}" aria-label="Engineer">${x.assignedTo ? '' : '<option value="" selected>Waiting with head</option>'}${D.engineers.map(e => `<option value="${esc(e.id)}" ${e.id === x.assignedTo ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>` : `<span class="tk-main" style="flex:0 0 auto"><span>${esc(x.assignedName)}</span></span>`}
         </div>`).join('') : '<div class="sc-empty">No tasks for this filter.</div>';
       $('tkList').querySelectorAll('select[data-i]').forEach(s => s.onchange = async () => {
         const x = rows[+s.dataset.i];
+        if(!s.value) return;
         const r = await apiCall({action:'reassignTask', taskId: x.taskId, empId: s.value});
         if(!r || !r.success){ alert(err(r)); s.value = x.assignedTo; return; }
         load();
@@ -5363,7 +5371,8 @@ window.tazatTrackerInstall = function(T){
     $('tkMyList').innerHTML = tasks.map((t, i) => { const over = t.dueDate < today; return `<div class="tk-my">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="tk-badge ${t.type === 'Calibration' ? 'brand' : ''}">${esc(t.type)}</span>
         <span class="tk-badge ${over ? 'red' : t.dueDate === today ? 'warn' : ''}">${over ? 'Overdue · ' : 'Due '}${esc(nice(t.dueDate))}</span></div>
-      <b style="font-size:14px">${esc(t.facility)}</b><span style="font-size:12px;color:var(--muted)">${esc(t.detail)}</span>
+      <b style="font-size:14px">${esc(t.facility || t.detail)}</b>${t.facility ? `<span style="font-size:12px;color:var(--muted)">${esc(t.detail)}</span>` : ''}
+      ${t.headName && t.headId !== t.assignedTo ? `<span style="font-size:12px;color:var(--maroon);font-weight:700">From ${esc(t.headName)}</span>` : ''}
       ${t.reason ? `<span style="font-size:12px;color:var(--muted)">Your reason: ${esc(t.reason)}</span>` : ''}
       <div class="tk-acts">
         ${t.type === 'Visit' ? `<button type="button" class="tk-go" data-i="${i}" data-a="visit">Log visit</button>` : `<button type="button" class="tk-go" data-i="${i}" data-a="done">Done</button>`}
@@ -7535,6 +7544,523 @@ window.tazatTrackerInstall = function(T){
   const prevRefresh = refreshEmployeeUI;
   refreshEmployeeUI = function(empId){ prefetch(empId); return prevRefresh.apply(this, arguments); };
   window.tzSpeed = {forget, stats: () => ({kept: answers.size, batchOff})};
+})();
+</script>
+
+<style>
+  /* ===== Team heads (Tasks.gs): admin gives tasks to the Calibration / Rental head, the head assigns them ===== */
+  .hd-heads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 4px;}
+  @media (max-width:640px){.hd-heads{grid-template-columns:1fr;}}
+  .hd-head{border:1px solid var(--border);border-radius:16px;padding:14px;background:#fff;}
+  .hd-head h4{margin:0 0 2px;font-size:14px;font-weight:800;}
+  .hd-head .who{font-size:12.5px;color:var(--muted);margin-bottom:10px;}
+  .hd-nums{display:flex;gap:6px;flex-wrap:wrap;}
+  .hd-nums button{width:auto;margin:0;padding:6px 10px;border-radius:12px;border:1px solid var(--border);background:#f7f8fa;color:var(--text);font-size:12px;font-weight:600;line-height:1.2;text-align:left;}
+  .hd-nums button b{display:block;font-size:18px;font-weight:800;}
+  .hd-nums button.red{background:var(--red-soft);border-color:transparent;color:#991b1b;}
+  .hd-nums button.on{outline:2px solid var(--maroon);}
+  .hd-give{width:auto;margin:10px 0 0;padding:9px 16px;border-radius:999px;border:0;background:var(--maroon);color:#fff;font-weight:700;font-size:13px;}
+  .hd-form{display:none;border:1px solid var(--border);border-radius:16px;padding:14px;margin:12px 0;background:#fbfbfc;}
+  .hd-form.show{display:block;}
+  .hd-form label{margin-top:8px;}
+  .hd-form .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+  .hd-form .row button{width:auto;margin:0;padding:10px 18px;border-radius:999px;font-weight:700;}
+  .hd-list{margin-top:10px;}
+  .hd-badge{display:inline-block;font-size:11px;font-weight:800;color:var(--maroon);background:var(--brand-soft);border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle;}
+  #hdCard{display:none;}
+  .hd-sub{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:12px 0 4px;}
+  .hd-t{border-top:1px solid var(--border);padding:10px 0;display:flex;flex-direction:column;gap:4px;}
+  .hd-t:first-of-type{border-top:0;}
+  .hd-t .top{display:flex;justify-content:space-between;gap:8px;align-items:center;}
+  .hd-t b{font-size:14px;}
+  .hd-t span.m{font-size:12px;color:var(--muted);}
+  .hd-t span.m b{font-size:inherit;color:var(--text);}
+  .hd-t .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;}
+  .hd-t select{width:auto;flex:1 1 150px;margin:0;padding:8px 10px;font-size:13px;}
+  .hd-t .acts button{width:auto;margin:0;padding:8px 14px;border-radius:999px;border:0;background:var(--maroon);color:#fff;font-size:12.5px;font-weight:700;}
+</style>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const err = r => (r && (r.error || r.message)) || 'Could not save. Check the internet.';
+  const pad = n => String(n).padStart(2, '0');
+  const dkey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const nice = k => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(k || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short'}) : ''; };
+  const TEAMS = {'C1-Calibration':'Calibration', 'R2-Rental':'Rental'};
+  let heads = {};
+  async function loadHeads(){ const r = await apiCall({action:'getTeamHeads'}); if(r && !r.error && typeof r === 'object') heads = r; return heads; }
+  const headDept = id => Object.keys(heads).find(d => heads[d] && heads[d].empId === id) || '';
+  const title = t => t.facility || t.detail;
+  const sub = t => [t.facility ? t.detail : '', t.type !== 'Task' ? t.type : ''].filter(Boolean).join(' · ');
+  const dueBadge = t => t.status === 'Done' ? '<span class="tk-badge green">Done</span>'
+    : t.overdue ? `<span class="tk-badge red">Overdue · ${esc(nice(t.dueDate))}</span>` : `<span class="tk-badge">Due ${esc(nice(t.dueDate))}</span>`;
+
+  // ---------- Admin > Team: Make head ----------
+  if(typeof renderCrewByDept === 'function'){
+    const prevRender = renderCrewByDept;
+    renderCrewByDept = async function(){
+      const r = await prevRender.apply(this, arguments);
+      await loadHeads();
+      document.querySelectorAll('#crewByDept .del-btn:not(.fm-idbtn)').forEach(b => {
+        const m = /deleteEmployee\('([^']+)'\)/.exec(b.getAttribute('onclick') || ''); if(!m) return;
+        const emp = (typeof roster !== 'undefined' ? roster : []).find(e => e.id === m[1]);
+        if(!emp || !TEAMS[emp.department]) return;
+        const row = b.parentNode; row.querySelectorAll('.hd-btn').forEach(x => x.remove());
+        const isHead = heads[emp.department] && heads[emp.department].empId === emp.id;
+        const h = document.createElement('button'); h.type = 'button'; h.className = 'del-btn hd-btn';
+        h.textContent = isHead ? '★ Head · remove' : 'Make head';
+        h.style.cssText = isHead ? 'background:var(--maroon,#7a1626);color:#fff;margin-right:6px;' : 'background:#fff;color:var(--maroon,#7a1626);border:1px solid currentColor;margin-right:6px;';
+        h.onclick = async ev => {
+          ev.stopPropagation();
+          const team = TEAMS[emp.department], cur = heads[emp.department];
+          const q = isHead ? `Remove ${emp.name} as ${team} head?` : `Make ${emp.name} the ${team} head?${cur ? `\n\n${cur.name} stops being head; tasks waiting with them move to ${emp.name}.` : ''}\n\n${emp.name} assigns ${team} tasks to the crew from their own approved phone.`;
+          if(!confirm(q)) return;
+          const res = await apiCall({action:'setTeamHead', dept:emp.department, empId: isHead ? '' : emp.id});
+          if(!res || !res.success){ alert(err(res)); return; }
+          renderCrewByDept();
+        };
+        row.insertBefore(h, row.querySelector('.fm-idbtn') || b);
+      });
+      return r;
+    };
+  }
+
+  // ---------- Admin > Tasks: heads panel + Give task ----------
+  const tsec = document.querySelector('[data-admin-section="tasks"]');
+  if(tsec){
+    const box = document.createElement('div');
+    box.innerHTML = `<div class="tk-h">Team heads</div>
+      <div class="hd-heads" id="hdHeads"></div>
+      <div class="hd-form" id="hdForm">
+        <b>Give a task to a team head</b>
+        <label for="hdTeam">Team</label><select id="hdTeam"><option value="C1-Calibration">Calibration</option><option value="R2-Rental">Rental</option></select>
+        <label for="hdWhat">What needs to be done</label><textarea id="hdWhat" rows="3" maxlength="500" placeholder="e.g. Deliver 2 oxygen concentrators and collect the old ones"></textarea>
+        <label for="hdFac">Hospital / place (optional)</label><input id="hdFac" maxlength="120" placeholder="e.g. City Hospital">
+        <label for="hdDue">Due date</label><input type="date" id="hdDue">
+        <div class="row"><button type="button" class="tk-go" id="hdSend">Give task</button><button type="button" class="tk-alt" id="hdCancel">Cancel</button></div>
+      </div>
+      <div class="hd-list" id="hdList"></div>`;
+    const anchor = tsec.querySelector('.tk-stats');
+    tsec.insertBefore(box, anchor);
+    let last = null, pick = null;
+    function render(){
+      const H = (last && last.heads) || [];
+      $('hdHeads').innerHTML = H.map(h => `<div class="hd-head"><h4>${esc(h.team)}</h4>
+        <div class="who">${h.headName ? 'Head: <b>' + esc(h.headName) + '</b>' : 'No head yet. Set one in Team (Make head).'}</div>
+        <div class="hd-nums">${[['given','Given'],['waiting','Waiting to assign'],['assigned','Assigned'],['done','Done'],['overdue','Overdue']].map(([k, l]) =>
+          `<button type="button" data-d="${h.dept}" data-k="${k}" class="${k === 'overdue' && h[k] ? 'red' : ''}${pick && pick.d === h.dept && pick.k === k ? ' on' : ''}"><b>${h[k]}</b>${l}</button>`).join('')}</div>
+        <button type="button" class="hd-give" data-d="${h.dept}">+ Give task</button></div>`).join('');
+      $('hdHeads').querySelectorAll('.hd-nums button').forEach(b => b.onclick = () => { pick = pick && pick.d === b.dataset.d && pick.k === b.dataset.k ? null : {d:b.dataset.d, k:b.dataset.k}; render(); });
+      $('hdHeads').querySelectorAll('.hd-give').forEach(b => b.onclick = () => openForm(b.dataset.d));
+      if(!pick){ $('hdList').innerHTML = ''; return; }
+      const t = last.tasks.filter(x => x.team === pick.d && (pick.k === 'given' || (pick.k === 'waiting' && x.status === 'Open' && !x.assignedTo)
+        || (pick.k === 'assigned' && x.status === 'Open' && x.assignedTo) || (pick.k === 'done' && x.status === 'Done') || (pick.k === 'overdue' && x.overdue)));
+      $('hdList').innerHTML = `<div class="tk-wrap" style="padding:4px 12px">${t.length ? t.map(x => `<div class="tk-row">
+        <div class="tk-main"><b>${esc(title(x))}</b><span>${esc(sub(x))}</span>${x.reason ? `<span>Reason: ${esc(x.reason)}</span>` : ''}</div>
+        ${dueBadge(x)}<span class="tk-main" style="flex:0 0 auto"><span>${x.assignedTo ? esc(x.assignedName) : 'Waiting with ' + esc(x.headName || 'head')}</span></span></div>`).join('')
+        : '<div class="sc-empty">No tasks here.</div>'}</div>`;
+    }
+    function openForm(dept){
+      $('hdTeam').value = dept; $('hdWhat').value = ''; $('hdFac').value = '';
+      $('hdDue').value = dkey(new Date(Date.now() + 2 * 86400000)); $('hdDue').min = dkey(new Date());
+      $('hdForm').classList.add('show'); $('hdWhat').focus();
+    }
+    $('hdCancel').onclick = () => $('hdForm').classList.remove('show');
+    $('hdSend').onclick = async () => {
+      const b = $('hdSend'); b.disabled = true;
+      const r = await apiCall({action:'giveTask', dept:$('hdTeam').value, detail:$('hdWhat').value.trim(), facility:$('hdFac').value.trim(), dueDate:$('hdDue').value});
+      b.disabled = false;
+      if(!r || !r.success){ alert(err(r)); return; }
+      $('hdForm').classList.remove('show');
+      alert(`Task given to ${r.headName}. They will assign it to their crew.`);
+      showAdminSection('tasks');
+    };
+    // reuse the Tasks page's own getTasks answer
+    const prevCall = apiCall;
+    apiCall = async function(params){
+      const r = await prevCall.apply(this, arguments);
+      if(params && params.action === 'getTasks' && r && Array.isArray(r.heads)){ last = r; render(); }
+      return r;
+    };
+  }
+
+  // ---------- Head's phone: My team's tasks ----------
+  const myCard = $('tkMyCard');
+  if(!myCard || typeof onEmployeeChange !== 'function') return;
+  const card = document.createElement('div');
+  card.className = 'card'; card.id = 'hdCard';
+  card.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span id="hdTitle">My team's tasks</span></div><div id="hdBody"></div>`;
+  myCard.parentNode.insertBefore(card, myCard);
+  let who = '';
+  async function loadTeam(empId){
+    who = empId || '';
+    if(!who){ card.style.display = 'none'; return; }
+    if(!Object.keys(heads).length) await loadHeads();
+    if(!headDept(who)){ card.style.display = 'none'; return; }
+    const r = await apiCall({action:'getHeadTasks', empId: who});
+    if(who !== empId) return;
+    card.style.display = 'block';
+    if(!r || !r.success){ $('hdBody').innerHTML = `<div class="sc-empty">${esc(err(r))}</div>`; return; }
+    $('hdTitle').textContent = `My team's tasks · ${r.team}`;
+    const opts = sel => r.crew.map(e => `<option value="${esc(e.id)}" ${e.id === sel ? 'selected' : ''}>${esc(e.name)}${e.id === who ? ' (me)' : ''}</option>`).join('');
+    const open = r.crewTasks.filter(t => t.status === 'Open'), done = r.crewTasks.filter(t => t.status === 'Done');
+    const row = (t, mode) => `<div class="hd-t"><div class="top"><span class="tk-badge ${t.type === 'Calibration' ? 'brand' : ''}">${esc(t.type)}</span>${dueBadge(t)}</div>
+      <b>${esc(title(t))}</b>${t.facility ? `<span class="m">${esc(t.detail)}</span>` : ''}
+      ${t.givenBy === 'Admin' ? '<span class="m">From admin</span>' : ''}
+      ${mode !== 'wait' ? `<span class="m">With <b>${esc(t.assignedName)}</b>${t.reason ? ' · reason: ' + esc(t.reason) : t.overdue ? ' · no reason given yet' : ''}</span>` : ''}
+      ${mode !== 'done' ? `<div class="acts"><select data-t="${esc(t.taskId)}" aria-label="Crew member">${mode === 'wait' ? '<option value="">Choose crew member</option>' : ''}${opts(t.assignedTo)}</select><button type="button" data-t="${esc(t.taskId)}">${mode === 'wait' ? 'Assign' : 'Move'}</button></div>` : ''}</div>`;
+    $('hdBody').innerHTML =
+      `<div class="hd-sub">Waiting to assign (${r.waiting.length})</div>${r.waiting.length ? r.waiting.map(t => row(t, 'wait')).join('') : '<div class="sc-empty">Nothing waiting.</div>'}
+       <div class="hd-sub">With the crew (${open.length})</div>${open.length ? open.map(t => row(t, 'open')).join('') : '<div class="sc-empty">No open tasks.</div>'}
+       ${done.length ? `<div class="hd-sub">Done in the last 2 weeks (${done.length})</div>${done.map(t => row(t, 'done')).join('')}` : ''}`;
+    $('hdBody').querySelectorAll('button[data-t]').forEach(b => b.onclick = async () => {
+      const s = $('hdBody').querySelector(`select[data-t="${b.dataset.t}"]`);
+      if(!s.value){ alert('Choose a crew member first.'); return; }
+      b.disabled = true;
+      const res = await apiCall({action:'headAssign', empId: who, taskId: b.dataset.t, toEmpId: s.value});
+      b.disabled = false;
+      if(!res || !res.success){ alert(err(res)); return; }
+      loadTeam(who);
+      const sel = $('empSelect'); if(sel && s.value === who && typeof onEmployeeChange === 'function') onEmployeeChange();
+    });
+  }
+  const prevChange = onEmployeeChange;
+  onEmployeeChange = async function(){
+    const r = await prevChange.apply(this, arguments);
+    const sel = $('empSelect'); loadTeam(sel ? sel.value : '');
+    return r;
+  };
+})();
+</script>
+
+<style>
+  .fu-out{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px;}
+  .fu-out button{width:auto;margin:0;padding:8px 12px;border-radius:999px;font-size:12.5px;font-weight:700;background:#fff;color:var(--text);border:1.5px solid var(--border);box-shadow:none;}
+  .fu-out button[aria-pressed="true"]{background:var(--maroon);border-color:var(--maroon);color:#fff;}
+  .fu-when{display:none;margin-top:8px;padding:10px 12px;border-radius:14px;background:#fff6e0;border:1px solid #f3e2b3;}
+  .fu-when.show{display:block;}
+  .fu-when .fu-q{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;}
+  .fu-when .fu-q button{width:auto;margin:0;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;background:#fff;color:#8a5a00;border:1px solid #f3e2b3;box-shadow:none;}
+  .fu-when .fu-q button[aria-pressed="true"]{background:#8a5a00;color:#fff;border-color:#8a5a00;}
+  .fu-when input{margin:4px 0 0;}
+  .fu-was{display:none;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--brand-soft);font-size:13px;}
+  .fu-was.show{display:block;}
+  .fu-was label{display:flex;gap:8px;align-items:flex-start;margin:6px 0 0;font-weight:600;color:var(--text);}
+  .fu-was input{width:18px;height:18px;margin:2px 0 0;flex:0 0 auto;accent-color:#7a1626;}
+  .fu-more{display:flex;gap:8px;margin-top:8px;}
+  .fu-more label{flex:1;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:72px;border:1.5px dashed var(--border);border-radius:14px;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;background-size:cover;background-position:center;}
+  .fu-more label.has{border-style:solid;color:transparent;}
+  .fu-more input{display:none;}
+  #fuCard{display:none;}
+  .fu-item{border:1px solid var(--border);border-left:5px solid #d1d5db;border-radius:14px;padding:12px;margin-top:10px;background:#fff;}
+  .fu-item.late{border-left-color:#dc2626;background:#fff5f5;}
+  .fu-item.today{border-left-color:#ea8a00;background:#fffaf0;}
+  .fu-item.tomorrow{border-left-color:#7a1626;}
+  .fu-item b{font-size:14.5px;display:block;}
+  .fu-item .m{display:block;font-size:12.5px;color:var(--muted);margin-top:3px;}
+  .fu-tag{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:2px 9px;margin-bottom:6px;background:#f1f2f5;color:var(--muted);}
+  .fu-item.late .fu-tag{background:#dc2626;color:#fff;}
+  .fu-item.today .fu-tag{background:#ea8a00;color:#fff;}
+  .fu-item.tomorrow .fu-tag{background:var(--brand-soft);color:var(--maroon);}
+  .fu-ph{display:flex;gap:6px;margin-top:8px;}
+  .fu-ph a{width:56px;height:56px;border-radius:10px;background:#f1f2f5 center/cover no-repeat;flex:0 0 auto;}
+  .fu-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+  .fu-acts button,.fu-acts a,.fu-acts select{width:auto;margin:0;padding:8px 14px;border-radius:999px;font-size:12.5px;font-weight:700;text-decoration:none;}
+  .fu-acts .go{background:var(--maroon);color:#fff;border:0;}
+  .fu-acts .alt{background:#fff;color:var(--maroon);border:1px solid #efd9dd;}
+  .fu-acts select{padding:7px 10px;border:1px solid var(--border);background:#fff;}
+  .fu-sub{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 0;}
+  .fu-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0;}
+  @media (max-width:560px){.fu-stats{grid-template-columns:repeat(2,minmax(0,1fr));}}
+  .fu-stats button{margin:0;text-align:left;border:1px solid var(--border);border-radius:16px;padding:12px 14px;background:#fff;color:inherit;box-shadow:none;}
+  .fu-stats button b{display:block;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;}
+  .fu-stats button span{font-size:12px;color:var(--muted);font-weight:600;}
+  .fu-stats button.red b{color:#dc2626;}
+  .fu-stats button[aria-pressed="true"]{border-color:var(--maroon);box-shadow:0 0 0 2px var(--brand-soft);}
+  .fu-tl{border-left:2px solid var(--border);margin:10px 0 0 6px;padding-left:14px;}
+  .fu-ev{position:relative;padding:0 0 14px;}
+  .fu-ev:before{content:"";position:absolute;left:-20px;top:4px;width:10px;height:10px;border-radius:50%;background:#d1d5db;}
+  .fu-ev.Visit:before{background:var(--maroon);}
+  .fu-ev.late:before{background:#dc2626;}
+  .fu-ev b{font-size:13.5px;}
+  .fu-ev .m{display:block;font-size:12.5px;color:var(--muted);margin-top:2px;word-break:break-word;}
+</style>
+<script>
+/* ===== Follow-ups (FollowUps.gs) =====
+   1) Visit form: outcome (required), "come back" date, contact, "this visit was for" (open follow-ups here),
+      up to 3 photos (at least 1 required).
+   2) Dashboard: "My follow-ups" (late in red, today, tomorrow, later) with the last visit's note + photos;
+      team heads also see their crew's and can move them.
+   3) Admin > Follow-ups: all open follow-ups, change date / person, close with reason, "Check these" old notes.
+   4) Hospital history (window.fuHistory): every visit with photos, follow-up, call and task at one place. */
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const err = r => (r && (r.error || r.message)) || 'Could not save. Check the internet.';
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+  const nice = k => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(k || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short'}) : '—'; };
+  const when = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('en-IN', {day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit'}); };
+  const fileId = url => { const m = /[?&]id=([\w-]{20,})/.exec(url || '') || /\/d\/([\w-]{20,})/.exec(url || ''); return m ? m[1] : ''; };
+  const thumb = u => fileId(u) ? `https://drive.google.com/thumbnail?id=${fileId(u)}&sz=w300` : u;
+  const full = u => fileId(u) ? `https://drive.google.com/file/d/${fileId(u)}/view` : u;
+  const photos = list => (list || []).length ? `<div class="fu-ph">${list.map(u => `<a href="${esc(full(u))}" target="_blank" rel="noopener" style="background-image:url('${esc(thumb(u))}')" aria-label="Open photo"></a>`).join('')}</div>` : '';
+  const STATE = {late: f => `${f.daysLate} day${f.daysLate > 1 ? 's' : ''} late`, today: () => 'Today', tomorrow: () => 'Tomorrow', later: f => nice(f.dueDate)};
+  const label = f => (STATE[f.state] || STATE.later)(f);
+  const OUT = ['Work done', 'Revisit needed', 'Asked to come back', 'Could not meet', 'Sales follow-up'];
+  const meId = () => (typeof pendingPunch !== 'undefined' && pendingPunch && pendingPunch.empId) || '';
+
+  // ---------- small date dialog (also used by service calls) ----------
+  window.fuAskDate = function(title){
+    return new Promise(done => {
+      const ov = document.createElement('div'); ov.className = 'fc-ov';
+      ov.innerHTML = `<div class="fc-dlg" role="dialog" aria-modal="true"><h3>${esc(title)}</h3>
+        <p class="card-sub">You and the admin get a reminder on this date.</p>
+        <div class="fu-when show" style="background:#fff;border:0;padding:0"><div class="fu-q">
+          <button type="button" data-d="1">Tomorrow</button><button type="button" data-d="2">Day after</button><button type="button" data-d="7">Next week</button></div>
+          <label for="fuAskIn">Or pick a date</label><input type="date" id="fuAskIn" min="${plus(0)}"></div>
+        <label for="fuAskNote">What is needed next</label><input id="fuAskNote" maxlength="200">
+        <div class="fc-btns"><button type="button" class="fc-cancel">Cancel</button><button type="button" class="fc-save" id="fuAskOk">Save</button></div></div>`;
+      document.body.appendChild(ov);
+      ov.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { $('fuAskIn').value = plus(+b.dataset.d); ov.querySelectorAll('[data-d]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+      ov.querySelector('.fc-cancel').onclick = () => { ov.remove(); done(null); };
+      $('fuAskOk').onclick = () => {
+        const d = $('fuAskIn').value, n = $('fuAskNote').value.trim();
+        if(!d){ alert('Choose the date to go back.'); return; }
+        if(!n){ alert('Write what is needed next.'); return; }
+        ov.remove(); done({date: d, note: n});
+      };
+    });
+  };
+
+  // ---------- 1) visit form ----------
+  const nameIn = $('visitHospitalName'), noteIn = $('visitNote'), photoIn = $('visitPhotoInput');
+  if(nameIn && noteIn && photoIn){
+    const box = document.createElement('div');
+    box.innerHTML = `
+      <label>What happened? *</label>
+      <div class="fu-out" id="fuOut" role="group" aria-label="Visit outcome">${OUT.map(o => `<button type="button" data-o="${esc(o)}" aria-pressed="false">${esc(o)}</button>`).join('')}</div>
+      <div class="fu-when" id="fuWhen"><b style="font-size:13px;color:#5c3700">When should we go back? *</b>
+        <div class="fu-q"><button type="button" data-d="1">Tomorrow</button><button type="button" data-d="2">Day after</button><button type="button" data-d="7">Next week</button></div>
+        <input type="date" id="fuDate" min="${plus(0)}" aria-label="Date to go back">
+        <label for="fuContact" style="margin-top:8px">Who asked? (name, phone)</label>
+        <input id="fuContact" maxlength="120" placeholder="e.g. Dr Ravi, Biomedical, 98400 00000"></div>
+      <div class="fu-was" id="fuWas"></div>`;
+    noteIn.parentNode.insertBefore(box, noteIn.nextSibling);
+    const more = document.createElement('div'); more.className = 'fu-more';
+    more.innerHTML = [2, 3].map(n => `<label id="fuPl${n}">+ Photo ${n}<input type="file" id="fuPh${n}" accept="image/*" capture="environment"></label>`).join('');
+    const prev = $('visitPhotoPreview');
+    (prev || photoIn).parentNode.insertBefore(more, (prev || photoIn).nextSibling);
+    let outcome = '';
+    const setOutcome = o => { outcome = o; $('fuOut').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.o === o));
+      $('fuWhen').classList.toggle('show', !!o && o !== 'Work done'); };
+    $('fuOut').querySelectorAll('button').forEach(b => b.onclick = () => setOutcome(b.dataset.o));
+    $('fuWhen').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { $('fuDate').value = plus(+b.dataset.d);
+      $('fuWhen').querySelectorAll('[data-d]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    [2, 3].forEach(n => $('fuPh' + n).addEventListener('change', e => {
+      const f = e.target.files[0], l = $('fuPl' + n);
+      if(f && new Date(f.lastModified).toDateString() !== new Date().toDateString()){ alert('Please use a photo taken today.'); e.target.value = ''; }
+      const ok = e.target.files[0];
+      l.classList.toggle('has', !!ok); l.style.backgroundImage = ok ? `url('${URL.createObjectURL(ok)}')` : '';
+    }));
+    // open follow-ups at the chosen place
+    let tickNext = '', timer = 0;
+    async function loadWas(){
+      const name = nameIn.value.trim(), w = $('fuWas');
+      if(!name){ w.classList.remove('show'); return; }
+      const r = await apiCall({action:'getPlaceFollowUps', facility: name});
+      if(nameIn.value.trim() !== name) return;
+      const items = (r && r.items) || [];
+      if(!items.length){ w.classList.remove('show'); w.innerHTML = ''; return; }
+      w.innerHTML = `<b>Open follow-ups here. Tick what this visit was for:</b>` + items.map(f => `<label><input type="checkbox" value="${esc(f.fuId)}" ${f.empId === meId() || f.fuId === tickNext ? 'checked' : ''}>
+        <span>${esc(f.reason)} · due ${esc(nice(f.dueDate))} · ${esc(f.empName)}<br><span style="font-weight:400;color:var(--muted)">${esc(f.what)}</span></span></label>`).join('');
+      w.classList.add('show'); tickNext = '';
+    }
+    nameIn.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(loadWas, 500); });
+    nameIn.addEventListener('change', loadWas);
+    const prevClose = closeVisitForm;
+    closeVisitForm = function(){
+      setOutcome(''); $('fuDate').value = ''; $('fuContact').value = ''; $('fuWas').classList.remove('show'); $('fuWas').innerHTML = '';
+      [2, 3].forEach(n => { $('fuPh' + n).value = ''; $('fuPl' + n).classList.remove('has'); $('fuPl' + n).style.backgroundImage = ''; });
+      return prevClose.apply(this, arguments);
+    };
+    window.fuStartVisit = function(facility, fuId){
+      if(!meId()){ alert('Punch in first, then log the visit at ' + facility + '.'); return; }
+      openVisitForm(); nameIn.value = facility; tickNext = fuId || ''; nameIn.dispatchEvent(new Event('input')); loadWas();
+      nameIn.scrollIntoView({behavior:'smooth', block:'center'});
+    };
+    async function upload(file){
+      const base64Data = await fileToBase64(file);
+      const r = await apiPost({action:'uploadVisitPhoto', empId: pendingPunch.empId, base64Data, mimeType: file.type});
+      if(!r || !r.success || !r.url) throw new Error('upload');
+      return r.url;
+    }
+    submitVisit = async function(){
+      if(!pendingPunch){ alert('Punch in first'); return; }
+      const hospitalName = nameIn.value.trim();
+      if(!hospitalName){ alert('Enter the hospital/clinic name'); return; }
+      if(!outcome){ alert('Choose what happened at this visit.'); $('fuOut').scrollIntoView({block:'center'}); return; }
+      const nextDate = outcome === 'Work done' ? '' : $('fuDate').value;
+      if(outcome !== 'Work done' && !nextDate){ alert('Choose when to go back. The app will remind you.'); $('fuWhen').scrollIntoView({block:'center'}); return; }
+      const files = [photoIn.files[0], $('fuPh2').files[0], $('fuPh3').files[0]].filter(Boolean);
+      if(!files.length){ alert('Add at least one photo of this visit.'); return; }
+      const fuIds = Array.from($('fuWas').querySelectorAll('input:checked')).map(i => i.value).join(',');
+      const btn = $('btnSubmitVisit'), text = btn.textContent;
+      btn.disabled = true; btn.innerHTML = '<span class="processing-text"><span class="spinner"></span> Saving…</span>';
+      try{
+        const urls = [];
+        for(let i = 0; i < files.length; i++){ btn.querySelector('.processing-text').lastChild.textContent = ` Uploading photo ${i + 1} of ${files.length}…`; urls.push(await upload(files[i])); }
+        const r = await apiCall({action:'logVisit', empId: pendingPunch.empId, empName: pendingPunch.empName, hospitalName, note: noteIn.value.trim(),
+          photoUrl: urls[0] || '', photo2: urls[1] || '', photo3: urls[2] || '', outcome, nextDate, contact: $('fuContact').value.trim(), fuIds,
+          lat: currentCoords ? currentCoords.lat : '', lng: currentCoords ? currentCoords.lng : ''});
+        if(!r || !r.success) throw new Error('save');
+        closeVisitForm();
+        if(nextDate) alert('Visit saved. Reminder set for ' + nice(nextDate) + '.');
+        await loadTodaysVisits(pendingPunch.empId);
+        loadCard();
+      }catch(e){
+        alert(e.message === 'upload' ? 'A photo could not be uploaded. Check the internet and try again. Nothing was lost.' : 'Could not save the visit. Check the internet and try again.');
+      }finally{ btn.disabled = false; btn.textContent = text; }
+    };
+  }
+
+  // ---------- 2) dashboard: My follow-ups ----------
+  const panel = $('dashPanel') || $('punchPanel');
+  const card = document.createElement('div'); card.className = 'card'; card.id = 'fuCard';
+  card.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg></span><span id="fuTitle">My follow-ups</span></div>
+    <p class="card-sub">Hospitals that asked you to come back. They stay here until a visit is logged.</p><div id="fuBody"></div>`;
+  if(panel){ const first = $('sdEmpty'); panel.insertBefore(card, first ? first.nextSibling : panel.firstChild); }
+  let who = '';
+  const item = (f, crew, crewList) => `<div class="fu-item ${esc(f.state)}"><span class="fu-tag">${esc(label(f))}${+f.postponed ? ` · moved ${f.postponed}x` : ''}</span>
+    <b>${esc(f.facility)}</b><span class="m">${esc(f.reason)}${crew ? ' · <b style="display:inline;font-size:12.5px">' + esc(f.empName) + '</b>' : ''} · due ${esc(nice(f.dueDate))}</span>
+    ${f.what ? `<span class="m">${esc(f.what)}</span>` : ''}${f.contact ? `<span class="m">Ask for: ${esc(f.contact)}</span>` : ''}
+    ${f.last ? `<span class="m">Last visit ${esc(when(f.last.at))} by ${esc(f.last.by)}${f.last.note ? ': ' + esc(f.last.note) : ''}</span>${photos(f.last.photos)}` : ''}
+    <div class="fu-acts">${crew ? `<select data-mv="${esc(f.fuId)}" aria-label="Give to">${crewList.map(e => `<option value="${esc(e.id)}" ${e.id === f.empId ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select><button type="button" class="alt" data-go="${esc(f.fuId)}">Move</button>`
+      : `<button type="button" class="go" data-v="${esc(f.fuId)}">Log visit</button>`}
+      ${(String(f.contact).match(/\+?\d[\d\s-]{7,}/) || [''])[0] ? `<a class="alt" href="tel:${esc(String(f.contact).match(/\+?\d[\d\s-]{7,}/)[0].replace(/[\s-]/g, ''))}">Call</a>` : ''}</div></div>`;
+  async function loadCard(){
+    const empSel = $('empSelect'), id = meId() || (empSel && empSel.value) || '';
+    who = id;
+    if(!id){ card.style.display = 'none'; return; }
+    const r = await apiCall({action:'getMyFollowUps', empId: id});
+    if(who !== id || !r) return;
+    const mine = r.mine || [], crew = r.crew || [];
+    if(!mine.length && !crew.length){ card.style.display = 'none'; return; }
+    card.style.display = 'block';
+    const late = mine.filter(f => f.state === 'late').length;
+    $('fuTitle').textContent = `My follow-ups (${mine.length})` + (late ? ` · ${late} late` : '');
+    $('fuBody').innerHTML = (mine.length ? mine.map(f => item(f)).join('') : '<div class="sc-empty">Nothing for you right now.</div>') +
+      (crew.length ? `<div class="fu-sub">My team · ${esc(r.team)} (${crew.length})</div>` + crew.map(f => item(f, true, r.crewList || [])).join('') : '');
+    $('fuBody').querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const f = mine.find(x => x.fuId === b.dataset.v); window.fuStartVisit && window.fuStartVisit(f.facility, f.fuId); });
+    $('fuBody').querySelectorAll('[data-go]').forEach(b => b.onclick = async () => {
+      const s = $('fuBody').querySelector(`select[data-mv="${b.dataset.go}"]`);
+      b.disabled = true; const res = await apiCall({action:'headMoveFollowUp', empId: who, fuId: b.dataset.go, toEmpId: s.value}); b.disabled = false;
+      if(!res || !res.success){ alert(err(res)); return; } loadCard();
+    });
+  }
+  window.fuLoadCard = loadCard;
+  if(typeof onEmployeeChange === 'function'){
+    const prevChange = onEmployeeChange;
+    onEmployeeChange = async function(){ const r = await prevChange.apply(this, arguments); loadCard(); return r; };
+  }
+  setTimeout(loadCard, 1500);
+
+  // ---------- 4) hospital history ----------
+  window.fuHistory = async function(facility){
+    const ov = document.createElement('div'); ov.className = 'fc-ov';
+    ov.innerHTML = `<div class="fc-dlg" role="dialog" aria-modal="true"><h3>${esc(facility)}</h3><p class="card-sub">Full history</p><div id="fuHiBody" class="loading">Loading…</div>
+      <div class="fc-btns"><button type="button" class="fc-cancel">Close</button></div></div>`;
+    document.body.appendChild(ov);
+    ov.onclick = e => { if(e.target === ov) ov.remove(); };
+    ov.querySelector('.fc-cancel').onclick = () => ov.remove();
+    const r = await apiCall({action:'getHospitalHistory', facility});
+    const body = ov.querySelector('#fuHiBody'); body.className = '';
+    if(!r || !r.success){ body.innerHTML = `<div class="fc-empty">${esc(err(r))}</div>`; return; }
+    const visits = r.events.filter(e => e.kind === 'Visit');
+    body.innerHTML = `<div class="fc-tags" style="justify-content:flex-start;margin:6px 0">
+        <span class="fc-badge brand">${visits.length} visit${visits.length === 1 ? '' : 's'}</span><span class="fc-badge">${r.photos} photo${r.photos === 1 ? '' : 's'}</span>
+        ${r.open.length ? `<span class="fc-badge ${r.open.some(f => f.state === 'late') ? 'red' : 'warn'}">${r.open.length} open follow-up${r.open.length > 1 ? 's' : ''}</span>` : '<span class="fc-badge green">No open follow-up</span>'}</div>
+      ${r.open.map(f => `<div class="fu-item ${esc(f.state)}"><span class="fu-tag">${esc(label(f))}</span><b>${esc(f.reason)} · ${esc(f.empName)}</b><span class="m">${esc(f.what)}</span></div>`).join('')}
+      ${r.events.length ? `<div class="fu-tl">${r.events.map(e => `<div class="fu-ev ${esc(e.kind.split(' ')[0])} ${esc(e.state || '')}">
+        <b>${esc(e.kind)}: ${esc(e.title)}</b><span class="m">${esc(when(e.at))}${e.who ? ' · ' + esc(e.who) : ''}</span>
+        ${e.note ? `<span class="m">${esc(e.note)}</span>` : ''}${e.contact ? `<span class="m">Contact: ${esc(e.contact)}</span>` : ''}
+        ${e.nextDate ? `<span class="m">Go back on ${esc(nice(e.nextDate))}</span>` : ''}${photos(e.photos)}
+        ${e.lat && e.lng ? `<span class="m"><a href="https://www.google.com/maps?q=${esc(e.lat)},${esc(e.lng)}" target="_blank" rel="noopener">GPS on map</a></span>` : ''}</div>`).join('')}</div>`
+        : '<div class="fc-empty">Nothing recorded here yet.</div>'}`;
+  };
+
+  // ---------- 3) Admin > Follow-ups ----------
+  const bar = $('adminSubnav'), team = document.querySelector('[data-admin-section="team"]');
+  if(!bar || !team) return;
+  const sbtn = document.createElement('button');
+  sbtn.type = 'button'; sbtn.className = 'subnav-btn'; sbtn.setAttribute('data-sec', 'followups');
+  sbtn.innerHTML = 'Follow-ups<span class="subnav-count" id="snFu"></span>';
+  sbtn.onclick = () => showAdminSection('followups');
+  const after = bar.querySelector('[data-sec="facilities"]') || bar.querySelector('[data-sec="team"]');
+  after.parentNode.insertBefore(sbtn, after.nextSibling);
+  const sec = document.createElement('section');
+  sec.className = 'card admin-section-hidden'; sec.setAttribute('data-admin-section', 'followups');
+  sec.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg></span>Hospital follow-ups</div>
+    <p class="card-sub">Every "come back later" from a hospital, until someone goes back. Tap a hospital name for its full history.</p>
+    <div class="fu-stats" id="fuStats"></div><div id="fuAdmin" class="loading">Loading…</div>`;
+  const fac = document.querySelector('[data-admin-section="facilities"]') || team;
+  fac.parentNode.insertBefore(sec, fac.nextSibling);
+  let data = null, view = 'open';
+  async function loadAdmin(){
+    const r = await apiCall({action:'getFollowUps'});
+    if(!r || !Array.isArray(r.open)){ $('fuAdmin').className = ''; $('fuAdmin').innerHTML = '<div class="fc-empty">Could not load. Check the internet and that you are logged in as admin.</div>'; return; }
+    data = r; $('snFu').textContent = r.counts.late || ''; render();
+  }
+  async function render(){
+    const c = data.counts;
+    const st = [['open', c.open, 'Open'], ['late', c.late, 'Late', 'red'], ['old', data.oldNotes, 'Check old notes'], ['done', data.done.length, 'Done (30 days)']];
+    $('fuStats').innerHTML = st.map(s => `<button type="button" data-v="${s[0]}" class="${s[3] || ''}" aria-pressed="${view === s[0]}"><b>${s[1]}</b><span>${s[2]}</span></button>`).join('');
+    $('fuStats').querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
+    const box = $('fuAdmin'); box.className = '';
+    const hosp = f => `<a href="#" data-h="${esc(f.facility)}">${esc(f.facility)}</a>`;
+    if(view === 'old'){
+      box.className = 'loading'; box.textContent = 'Loading…';
+      const r = await apiCall({action:'getOldNotes'}); box.className = '';
+      const items = (r && r.items) || [];
+      box.innerHTML = `<p class="card-sub">Visits saved before outcomes existed, whose note sounds like a promise. Set a date, or mark "No follow-up".</p>` + (items.length ? items.map((v, i) => `
+        <div class="fu-item"><b>${hosp(v)}</b><span class="m">${esc(when(v.at))} · ${esc(v.empName)}</span><span class="m">"${esc(v.note)}"</span>${photos(v.photoUrl ? [v.photoUrl] : [])}
+          <div class="fu-acts"><input type="date" data-od="${i}" min="${plus(0)}" style="width:auto;margin:0" aria-label="Date to go back">
+            <select data-oe="${i}" aria-label="Who goes">${data.staff.map(e => `<option value="${esc(e.id)}" ${e.id === v.empId ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
+            <button type="button" class="go" data-ok="${i}">Make follow-up</button><button type="button" class="alt" data-no="${i}">No follow-up</button></div></div>`).join('') : '<div class="fc-empty">Nothing to check.</div>');
+      const act = async (i, decision) => {
+        const v = items[i], req = {action:'reviewOldNote', ref: v.ref, decision};
+        if(decision !== 'dismiss'){ req.dueDate = box.querySelector(`[data-od="${i}"]`).value; req.toEmpId = box.querySelector(`[data-oe="${i}"]`).value; if(!req.dueDate){ alert('Choose the date.'); return; } }
+        const res = await apiCall(req); if(!res || !res.success){ alert(err(res)); return; } await loadAdmin(); view = 'old'; render();
+      };
+      box.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => act(+b.dataset.ok, 'create'));
+      box.querySelectorAll('[data-no]').forEach(b => b.onclick = () => act(+b.dataset.no, 'dismiss'));
+    } else if(view === 'done'){
+      box.innerHTML = data.done.length ? data.done.map(f => `<div class="fu-item"><span class="fu-tag">${esc(f.status)}</span><b>${hosp(f)}</b>
+        <span class="m">${esc(f.reason)} · ${esc(f.empName)} · was due ${esc(nice(f.dueDate))}</span><span class="m">Closed ${esc(when(f.doneAt))} by ${esc(f.doneBy)}: ${esc(f.doneNote)}</span></div>`).join('') : '<div class="fc-empty">Nothing closed in the last 30 days.</div>';
+    } else {
+      const list = data.open.filter(f => view !== 'late' || f.state === 'late');
+      box.innerHTML = list.length ? list.map(f => `<div class="fu-item ${esc(f.state)}"><span class="fu-tag">${esc(label(f))}${+f.postponed ? ` · moved ${f.postponed}x` : ''}</span>
+        <b>${hosp(f)}</b><span class="m">${esc(f.reason)} · <b style="display:inline;font-size:12.5px">${esc(f.empName)}</b> · due ${esc(nice(f.dueDate))} · from ${esc(f.source)}</span>
+        ${f.what ? `<span class="m">${esc(f.what)}</span>` : ''}${f.contact ? `<span class="m">Contact: ${esc(f.contact)}</span>` : ''}
+        ${f.last ? `<span class="m">Last visit ${esc(when(f.last.at))} by ${esc(f.last.by)}</span>${photos(f.last.photos)}` : ''}
+        <div class="fu-acts"><input type="date" data-d="${esc(f.fuId)}" value="${esc(f.dueDate)}" style="width:auto;margin:0" aria-label="Due date">
+          <select data-e="${esc(f.fuId)}" aria-label="Who goes">${data.staff.map(e => `<option value="${esc(e.id)}" ${e.id === f.empId ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
+          <button type="button" class="go" data-s="${esc(f.fuId)}">Save</button><button type="button" class="alt" data-c="${esc(f.fuId)}">Close…</button></div></div>`).join('')
+        : `<div class="fc-empty">${view === 'late' ? 'Nothing late.' : 'No open follow-ups.'}</div>`;
+      box.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => {
+        const id = b.dataset.s, res = await apiCall({action:'editFollowUp', fuId: id, dueDate: box.querySelector(`[data-d="${id}"]`).value, toEmpId: box.querySelector(`[data-e="${id}"]`).value});
+        if(!res || !res.success){ alert(err(res)); return; } loadAdmin();
+      });
+      box.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => {
+        const note = prompt('Why close this without a visit? (e.g. hospital cancelled)'); if(!note) return;
+        const res = await apiCall({action:'closeFollowUp', fuId: b.dataset.c, note}); if(!res || !res.success){ alert(err(res)); return; } loadAdmin();
+      });
+    }
+    box.querySelectorAll('[data-h]').forEach(a => a.onclick = e => { e.preventDefault(); window.fuHistory(a.dataset.h); });
+  }
+  const prevShow = showAdminSection;
+  showAdminSection = function(s){ const r = prevShow.apply(this, arguments); if(s === 'followups') loadAdmin(); return r; };
 })();
 </script>
 
