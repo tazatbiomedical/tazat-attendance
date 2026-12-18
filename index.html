@@ -6249,7 +6249,9 @@ window.tazatTrackerInstall = function(T){
     if(o.fixedId && $('bfWho')) $('bfWho').value = o.fixedId;
     let photo = null;
     const isKm = () => $('bfType').value === 'Km travel';
-    const calc = () => { const k = parseFloat(String($('bfKmN').value).replace(/[^\d.]/g, '')); $('bfCalc').innerHTML = k > 0 ? `${k} km × ₹${o.kmRate} = <b>${inr(Math.round(k * o.kmRate * 100) / 100)}</b>` : `Km × ₹${o.kmRate} per km`; };
+    const rate = () => o.rateFor ? o.rateFor(o.people ? $('bfWho').value : o.fixedId) : o.kmRate;
+    const calc = () => { const k = parseFloat(String($('bfKmN').value).replace(/[^\d.]/g, '')), rt = rate(); $('bfCalc').innerHTML = k > 0 ? `${k} km × ₹${rt} = <b>${inr(Math.round(k * rt * 100) / 100)}</b>` : `Km × ₹${rt} per km`; };
+    if($('bfWho')) $('bfWho').addEventListener('change', calc);
     $('bfType').onchange = () => { $('bfKm').style.display = isKm() ? 'block' : 'none'; $('bfAmtBox').style.display = isKm() ? 'none' : 'block'; $('bfReq').textContent = isKm() ? '(optional, e.g. odometer)' : `(needed above ₹${o.billAbove})`; };
     $('bfKmN').oninput = calc;
     $('bfBill').onchange = () => { photo = $('bfBill').files[0] || null; $('bfPrev').innerHTML = photo ? `<img alt="Bill photo" src="${URL.createObjectURL(photo)}"><span>${esc(photo.name)}</span>` : ''; };
@@ -6412,6 +6414,7 @@ window.tazatTrackerInstall = function(T){
       D = r; if(mode === 'admin') window.tzExpenses = r;
       render();
     }
+    const rateFor = id => (D.kmRates && D.kmRates[id]) || D.kmRate;
     const people = () => {
       const list = roster0().map(e => ({id: e.id, name: e.name}));
       return [{id: D.adminId, name: D.adminName}].concat(list);
@@ -6421,49 +6424,70 @@ window.tazatTrackerInstall = function(T){
       const settings = admin ? `<div class="ex-set">
           <div><span>Accounts coordinator</span><select id="exCoord"><option value="">Not set</option>${roster0().map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></div>
           <button type="button" class="ex-plain" id="exCoordSave">Save</button>
-          <div><span>Rate per km (₹)</span><input id="exRate" inputmode="decimal" style="width:80px" value="${esc(D.kmRate)}"></div>
-          <button type="button" class="ex-plain" id="exRateSave">Save</button></div>` : '';
-      root.innerHTML = `<p class="card-sub" style="margin-top:0">Claim period ${dmy(D.period.from)} – ${dmy(D.period.to)} (${esc(D.period.label)}). ${admin ? (D.coordName ? 'Accounts: <b>' + esc(D.coordName) + '</b> checks bills, you give the final approval.' : 'Set the accounts coordinator below.') : 'You check bills; the admin gives the final approval.'}</p>
+          <div><span>Default rate per km (₹)</span><input id="exRate" inputmode="decimal" style="width:80px" value="${esc(D.kmRate)}"></div>
+          <button type="button" class="ex-plain" id="exRateSave">Save</button></div>
+        <div class="ex-set">
+          <div><span>Own rate for one person</span><select id="exRP"><option value="">Choose…</option>${roster0().map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></div>
+          <div><span>₹ per km</span><input id="exRPv" inputmode="decimal" style="width:80px" placeholder="${esc(D.kmRate)}"></div>
+          <button type="button" class="ex-plain" id="exRPSave">Save</button>
+          <div style="flex-basis:100%;flex-direction:row;flex-wrap:wrap;gap:6px" id="exRPList">${Object.keys(D.kmRates || {}).length ? Object.keys(D.kmRates).map(id => `<span class="ct-badge" style="display:inline-flex;gap:6px;align-items:center">${esc(((roster0().find(e => e.id === id)) || {}).name || id)}: ₹${esc(D.kmRates[id])}/km <button type="button" class="lnk" data-rpx="${esc(id)}" aria-label="Remove own rate" style="width:auto;margin:0;padding:0 2px;border:0;background:none;color:#c0392b;font-weight:800;cursor:pointer">×</button></span>`).join('')
+            : '<span style="color:var(--muted)">Everyone uses the default rate.</span>'}</div></div>` : '';
+      root.innerHTML = `<p class="card-sub" style="margin-top:0">Claim period ${dmy(D.period.from)} – ${dmy(D.period.to)} (${esc(D.period.label)}). ${admin ? (D.coordName ? 'Accounts: <b>' + esc(D.coordName) + '</b> gives money, checks every bill and sends you the month-end report. You approve the report.' : 'Set the accounts coordinator below.') : 'You give money, check bills and send the month-end report. The admin approves the report.'}</p>
         ${settings}
-        <div class="ct-btns"><button type="button" class="ct-go" id="exGive">Give money</button><button type="button" class="ct-alt" id="exBillFor">Add bill for someone</button>${admin ? '<button type="button" class="ct-alt" id="exMyBill">Add my bill</button>' : ''}<button type="button" class="ct-alt" id="exCsv">Download period</button></div>
+        <div class="ct-btns">${admin ? '' : '<button type="button" class="ct-go" id="exGive">Give money</button><button type="button" class="ct-alt" id="exBillFor">Add bill for someone</button>'}<button type="button" class="ct-alt" id="exCsv">Download period</button></div>
         <div class="ex-tiles">
           <div class="ex-tile"><div class="l">Money with staff</div><div class="n">${inr(t.withStaff)}</div><div class="l">${t.outstandingPeople ? `<span style="color:#b91c1c">${inr(t.outstanding)} outstanding</span>` : 'nothing late'}</div></div>
           <div class="ex-tile warn"><div class="l">Bills to check</div><div class="n">${t.waitingCount}</div><div class="l">${inr(t.waiting)}</div></div>
-          <div class="ex-tile"><div class="l">Checked, waiting final approval</div><div class="n">${t.verifiedCount}</div><div class="l">${inr(t.verified)}</div></div>
+          <div class="ex-tile"><div class="l">Checked by accounts</div><div class="n">${t.verifiedCount}</div><div class="l">${inr(t.verified)}</div></div>
           <div class="ex-tile"><div class="l">Company to pay</div><div class="n">${inr(t.toPay)}</div><div class="l">approved, more than given</div></div></div>
-        <div class="ex-h">Bills to check <small>${admin ? (D.coordName ? 'by ' + esc(D.coordName) + ' (you can check too)' : '') : ''}</small></div><div id="exWait"></div>
-        <div class="ex-h">${admin ? 'Month-end final approval' : 'Checked – waiting for admin approval'}</div><div id="exVer"></div>
+        ${admin ? '<div class="ex-h">Month-end reports from accounts</div><div id="exRep"></div>' : ''}
+        <div class="ex-h">Bills to check <small>${admin ? (D.coordName ? 'by ' + esc(D.coordName) : '') : ''}</small></div><div id="exWait"></div>
+        <div class="ex-h">${admin ? 'Checked by accounts – not yet in a report' : 'Checked – ready for the month-end report'}</div><div id="exVer"></div>
+        ${admin ? '' : '<div class="ex-h">My reports to the admin</div><div id="exRep"></div>'}
         <div class="ex-h">Employees</div><div class="ex-tbl" id="exPeople"></div>
         <div class="ex-h">History</div><div id="exHist"></div>`;
       // bills to check
       $('exWait').innerHTML = D.waiting.length ? D.waiting.map(x => {
-        const own = mode === 'coord' && x.empId === coordSelf && !x.addedBy;
+        const own = admin;
         const gps = x.type === 'Km travel' && x.gpsKm != null ? `<span class="c ${x.gpsKm && x.km > x.gpsKm * 1.5 ? 'warn' : ''}">Phone GPS that day ≈ ${x.gpsKm} km (straight lines; road km is usually a little more)</span>` : '';
         return `<div class="ex-item"><div class="m"><b>${esc(x.empName)} · ${esc(what(x))}</b><span class="c">${dmy(x.date)}${x.addedBy ? ' · added by ' + esc(x.addedBy) : ''}</span>${gps}</div>
           <span class="ex-amt">${inr(x.amount)}</span>${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">View bill</a>` : `<span class="c">${x.type === 'Km travel' ? 'no photo' : 'no bill'}</span>`}
-          ${own ? '<span class="c">Admin checks your own bills</span>' : `<span class="ex-act"><button type="button" class="ex-ok" data-ver="${esc(x.expId)}">Verify</button><button type="button" class="ex-plain" data-cut="${esc(x.expId)}">Lower amount</button><button type="button" class="ex-no" data-no="${esc(x.expId)}">Reject</button></span>`}</div>`;
+          ${own ? '<span class="c">Waiting for accounts</span>' : `<span class="ex-act"><button type="button" class="ex-ok" data-ver="${esc(x.expId)}">Verify</button><button type="button" class="ex-plain" data-cut="${esc(x.expId)}">Lower amount</button><button type="button" class="ex-no" data-no="${esc(x.expId)}">Reject</button></span>`}</div>`;
       }).join('') : '<div class="sc-empty">Nothing to check.</div>';
       // verified, grouped by person
-      const groups = {};
-      D.verified.forEach(x => { (groups[x.empId] = groups[x.empId] || {empId: x.empId, name: x.empName, items: []}).items.push(x); });
+      const groups = {}, inRep = {};
+      (D.reports || []).filter(r => r.status === 'Pending').forEach(r => r.expIds.forEach(i => inRep[i] = 1));
+      D.verified.filter(x => !inRep[x.expId]).forEach(x => { (groups[x.empId] = groups[x.empId] || {empId: x.empId, name: x.empName, items: []}).items.push(x); });
       const G = Object.values(groups).sort((a, b) => a.name.localeCompare(b.name));
       $('exVer').innerHTML = G.length ? G.map(g => {
         const tot = g.items.reduce((a, x) => a + amtOf(x), 0);
         return `<div class="ex-grp" data-grp="${esc(g.empId)}"><div class="gh"><b>${esc(g.name)}</b><span class="ex-amt">${inr(tot)}</span></div>
-          ${g.items.map(x => admin ? `<label class="ck"><input type="checkbox" checked data-x="${esc(x.expId)}"><span class="m"><b style="display:block">${esc(what(x))}</b><span style="color:var(--muted);font-size:12px">${dmy(x.date)} · checked by ${esc(x.verifiedBy)}${amtOf(x) < x.amount ? ' · cut from ' + inr(x.amount) + ': ' + esc(x.reason) : ''}</span></span><span class="ex-amt">${inr(amtOf(x))}</span>${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener" style="font-weight:700;color:var(--maroon);text-decoration:none;font-size:12.5px">Bill</a>` : ''}</label>`
-            : `<div class="ex-item"><div class="m"><b>${esc(what(x))}</b><span class="c">${dmy(x.date)} · checked by ${esc(x.verifiedBy)}</span></div><span class="ex-amt">${inr(amtOf(x))}</span></div>`).join('')}
-          <div class="ex-act" style="margin-top:8px">${admin ? `<button type="button" class="ex-ok" data-fin="${esc(g.empId)}">Approve ticked</button>` : ''}<button type="button" class="ex-plain" data-st="${esc(g.empId)}">Statement</button></div></div>`;
-      }).join('') : `<div class="sc-empty">${admin ? 'Nothing waiting for your approval.' : 'Nothing waiting.'}</div>`;
+          ${g.items.map(x => `<div class="ex-item"><div class="m"><b>${esc(what(x))}</b><span class="c">${dmy(x.date)} · checked by ${esc(x.verifiedBy)}${amtOf(x) < x.amount ? ' · cut from ' + inr(x.amount) + ': ' + esc(x.reason) : ''}</span></div><span class="ex-amt">${inr(amtOf(x))}</span>${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">Bill</a>` : ''}</div>`).join('')}
+          <div class="ex-act" style="margin-top:8px"><button type="button" class="ex-plain" data-st="${esc(g.empId)}">Statement</button></div></div>`;
+      }).join('') + (admin ? '' : `<div class="ct-btns" style="margin-top:10px"><button type="button" class="ct-go" id="exSendRep">Send month-end report to admin</button></div>`)
+        : `<div class="sc-empty">${admin ? 'Nothing checked yet.' : 'Nothing waiting to send. Verify bills above first.'}</div>`;
+      // month-end reports
+      const reps = D.reports || [];
+      const repBody = r => `<div class="ex-tbl"><table><thead><tr><th>Employee</th><th class="r">Km</th><th class="r">Km ₹</th><th class="r">Other bills</th><th class="r">Total</th><th class="r">Given</th><th class="r">Balance</th></tr></thead><tbody>${r.people.map(q => `<tr><td><b>${esc(q.empName)}</b>${q.ownBills ? ' <span class="ct-badge warn">accounts\' own bills</span>' : ''}<br><span style="font-size:12px;color:var(--muted)">${q.count} bill${q.count === 1 ? '' : 's'}${q.km ? ' · ₹' + esc(q.kmRate) + '/km' : ''}</span></td><td class="r">${q.km || ''}</td><td class="r">${q.kmAmount ? inr(q.kmAmount) : ''}</td><td class="r">${Object.keys(q.byType).filter(k => k !== 'Km travel').map(k => esc(k) + ' ' + inr(q.byType[k])).join('<br>')}</td><td class="r"><b>${inr(q.total)}</b></td><td class="r">${inr(q.given)}</td><td class="r">${inr(q.balance)}</td></tr>`).join('')}</tbody></table></div>
+          <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700;color:var(--maroon)">See every bill</summary>${r.people.map(q => q.bills.map(x => `<div class="ex-item"><div class="m"><b>${esc(q.empName)} · ${esc(what(x))}</b><span class="c">${dmy(x.date)}${x.addedBy ? ' · added by ' + esc(x.addedBy) : ''} · checked by ${esc(x.verifiedBy)}${x.reason ? ' · ' + esc(x.reason) : ''}</span></div><span class="ex-amt">${inr(x.counted != null ? x.counted : amtOf(x))}</span>${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">Bill</a>` : ''}</div>`).join('')).join('')}</details>`;
+      const repHead = r => `<div class="gh"><b>${esc(r.label)} · ${r.count} bill${r.count === 1 ? '' : 's'}</b><span class="ex-amt">${inr(r.total)}</span></div><div class="c" style="font-size:12.5px;color:var(--muted)">Sent by ${esc(r.sentBy)} on ${dmyIso(r.sentAt)}${r.notes ? ' · ' + esc(r.notes) : ''}</div>`;
+      const stBadge = r => r.status === 'Approved' ? '<span class="ct-badge green">Approved</span>' : r.status === 'Sent back' ? '<span class="ct-badge red">Sent back</span>' : '<span class="ct-badge warn">Waiting for admin</span>';
+      const pend = reps.filter(r => r.status === 'Pending'), done = reps.filter(r => r.status !== 'Pending');
+      $('exRep').innerHTML = (admin
+        ? (pend.length ? pend.map(r => `<div class="ex-grp">${repHead(r)}${repBody(r)}<div class="ex-act" style="margin-top:10px"><button type="button" class="ex-ok" data-rok="${esc(r.reportId)}">Approve report</button><button type="button" class="ex-no" data-rback="${esc(r.reportId)}">Send back</button></div></div>`).join('')
+          : '<div class="sc-empty">No report waiting. Accounts sends one at month end.</div>')
+        : (pend.length ? pend.map(r => `<div class="ex-grp">${repHead(r)} ${stBadge(r)}</div>`).join('') : ''))
+        + (done.length ? done.slice(0, 6).map(r => `<div class="ex-item"><div class="m"><b>${esc(r.label)} · ${r.count} bills · ${inr(r.total)}</b><span class="c">Sent by ${esc(r.sentBy)} ${dmyIso(r.sentAt)}${r.decidedAt ? ' · decided ' + dmyIso(r.decidedAt) : ''}${r.notes ? ' · ' + esc(r.notes) : ''}</span></div>${stBadge(r)}</div>`).join('') : (admin || pend.length ? '' : '<div class="sc-empty">No reports sent yet.</div>'));
       // employees
       const ppl = D.people.slice().sort((a, b) => b.outstanding - a.outstanding || b.balance - a.balance || a.empName.localeCompare(b.empName));
       $('exPeople').innerHTML = ppl.length ? `<table><thead><tr><th>Employee</th><th class="r">Given</th><th class="r">Spent</th><th class="r">Balance</th><th>Status</th><th></th></tr></thead><tbody>${ppl.map(s => {
           const st = s.outstanding ? `<span class="ct-badge red">Outstanding · ${s.overdueDays}d late</span>` : s.balance > 0 ? `<span class="ct-badge warn">With employee · due ${dmy(s.dueBy)}</span>` : s.toPay ? `<span class="ct-badge green">Pay ${inr(s.toPay)}</span>` : '<span class="ct-badge">Settled</span>';
-          return `<tr><td><b>${esc(s.empName)}</b><br><span style="font-size:12px;color:var(--muted)">${esc(s.empId === 'ADMIN' ? '' : s.empId)}</span></td><td class="r">${inr(s.given)}</td><td class="r">${inr(s.claimed)}</td><td class="r"><b>${inr(s.balance)}</b></td><td>${st}</td>
-            <td><span class="ex-act"><button type="button" class="ex-plain" data-st="${esc(s.empId)}">Statement</button><button type="button" class="ex-plain" data-adv="${esc(s.empId)}">Give money</button>${s.balance > 0 ? `<button type="button" class="ex-plain" data-ret="${esc(s.empId)}">Cash returned</button>` : ''}${s.toPay ? `<button type="button" class="ex-ok" data-paid="${esc(s.empId)}">Mark paid</button>` : ''}</span></td></tr>`;
+          return `<tr><td><b>${esc(s.empName)}</b><br><span style="font-size:12px;color:var(--muted)">${esc(s.empId === 'ADMIN' ? '' : s.empId)}${D.kmRates && D.kmRates[s.empId] ? ' · ₹' + esc(D.kmRates[s.empId]) + '/km' : ''}</span></td><td class="r">${inr(s.given)}</td><td class="r">${inr(s.claimed)}</td><td class="r"><b>${inr(s.balance)}</b></td><td>${st}</td>
+            <td><span class="ex-act"><button type="button" class="ex-plain" data-st="${esc(s.empId)}">Statement</button>${admin ? '' : `<button type="button" class="ex-plain" data-adv="${esc(s.empId)}">Give money</button>${s.balance > 0 ? `<button type="button" class="ex-plain" data-ret="${esc(s.empId)}">Cash returned</button>` : ''}${s.toPay ? `<button type="button" class="ex-ok" data-paid="${esc(s.empId)}">Mark paid</button>` : ''}`}</span></td></tr>`;
         }).join('')}</tbody></table>` : '<div class="sc-empty">No money given or bills yet. Use "Give money" to start.</div>';
       // history: who gave, who checked, who approved
       const all = D.recent.concat(D.verified);
-      const hist = all.map(x => ({w: x.decidedAt || x.verifiedAt || x.createdAt || x.date, h: `<div class="ex-item"><div class="m"><b>${esc(x.empName)} · ${esc(what(x))}</b><span class="c">${dmy(x.date)}${x.addedBy ? ' · added by ' + esc(x.addedBy) : ''}${x.verifiedBy ? ' · checked by ' + esc(x.verifiedBy) : ''}${x.status === 'Approved' ? ' · approved by admin' : x.status === 'Rejected' ? ' · rejected' : ''}${x.reason ? ' · ' + esc(x.reason) : ''}</span></div><span class="ex-amt">${inr(amtOf(x))}</span>${badge(x.status)}${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">Bill</a>` : ''}</div>`}))
+      const hist = all.map(x => ({w: x.decidedAt || x.verifiedAt || x.createdAt || x.date, h: `<div class="ex-item"><div class="m"><b>${esc(x.empName)} · ${esc(what(x))}</b><span class="c">${dmy(x.date)}${x.addedBy ? ' · added by ' + esc(x.addedBy) : ''}${x.verifiedBy ? ' · checked by ' + esc(x.verifiedBy) : ''}${x.status === 'Approved' ? ' · approved by admin (report)' : x.status === 'Rejected' ? ' · rejected' : ''}${x.reason ? ' · ' + esc(x.reason) : ''}</span></div><span class="ex-amt">${inr(amtOf(x))}</span>${badge(x.status)}${x.billUrl ? `<a href="${esc(x.billUrl)}" target="_blank" rel="noopener">Bill</a>` : ''}</div>`}))
         .concat(D.ledger.map(l => ({w: l.date, h: `<div class="ex-item"><div class="m"><b>${esc(l.empName)} · ${l.kind === 'Advance' ? 'Money given' : l.kind === 'Paid' ? 'Paid' : 'Cash returned'}${l.mode ? ' · ' + esc(l.mode) : ''}</b><span class="c">${dmyIso(l.date)}${l.note ? ' · ' + esc(l.note) : ''}${l.givenBy ? ' · by ' + esc(l.givenBy) : ''}${l.dueBy ? ' · bills due ' + dmy(l.dueBy) : ''}</span></div><span class="ex-amt">${inr(l.amount)}</span>${l.receiptUrl ? `<a href="${esc(l.receiptUrl)}" target="_blank" rel="noopener">Receipt</a>` : ''}</div>`})))
         .sort((a, b) => String(b.w).localeCompare(String(a.w))).slice(0, 40);
       $('exHist').innerHTML = hist.length ? hist.map(h => h.h).join('') : '<div class="sc-empty">Nothing yet.</div>';
@@ -6483,30 +6507,47 @@ window.tazatTrackerInstall = function(T){
       q('[data-ret]').forEach(b => b.onclick = () => money('recordReturn', b.dataset.ret));
       q('[data-paid]').forEach(b => b.onclick = () => money('markExpensePaid', b.dataset.paid));
       q('[data-st]').forEach(b => b.onclick = () => openStatement(call, b.dataset.st));
-      q('[data-fin]').forEach(b => b.onclick = async () => {
-        const box = root.querySelector(`[data-grp="${CSS.escape(b.dataset.fin)}"]`);
-        const boxes = [...box.querySelectorAll('input[data-x]')];
-        const ticked = boxes.filter(c => c.checked);
-        if(!ticked.length){ alert('Tick at least one bill.'); return; }
-        const sum = ticked.reduce((a, c) => a + amtOf(D.verified.find(x => x.expId === c.dataset.x)), 0);
-        if(!confirm(`Give final approval to ${ticked.length} bill${ticked.length === 1 ? '' : 's'} (${inr(sum)})?`)) return;
-        b.disabled = true;
-        const r = await call({action:'finalApproveExpenses', empId: b.dataset.fin, skip: boxes.filter(c => !c.checked).map(c => c.dataset.x).join(',')});
-        b.disabled = false;
-        if(!r || !r.success){ alert(err(r)); return; }
-        load();
+      q('[data-rok]').forEach(b => b.onclick = async () => {
+        const r0 = (D.reports || []).find(r => r.reportId === b.dataset.rok);
+        if(!confirm(`Approve the ${r0.label} report: ${r0.count} bills, ${inr(r0.total)}?`)) return;
+        b.disabled = true; const r = await call({action:'decideExpenseReport', reportId: r0.reportId, decision:'Approved'}); b.disabled = false;
+        if(!r || !r.success){ alert(err(r)); return; } alert(`Approved. ${r.approved} bills are now final.`); load();
       });
-      $('exGive').onclick = () => money('giveAdvance', '');
-      $('exBillFor').onclick = () => billForm({title:'Add bill for someone', types: D.types, kmRate: D.kmRate, today: D.today, billAbove: 200, people: people(),
-        uploadAs: mode === 'admin' ? {id:'ADMIN', name:'Admin'} : {id: coordSelf, name: D.me}, send: p => call(Object.assign({action:'addExpenseFor'}, p)), done: load});
-      if($('exMyBill')) $('exMyBill').onclick = () => billForm({title:'Add my bill', types: D.types, kmRate: D.kmRate, today: D.today, billAbove: 200, people: null,
-        uploadAs: {id:'ADMIN', name:'Admin'}, send: p => call(Object.assign({action:'addMyBill'}, p)), done: load});
+      q('[data-rback]').forEach(b => b.onclick = async () => {
+        const note = prompt('What should accounts fix? (they see this)', ''); if(!note) return;
+        const r = await call({action:'decideExpenseReport', reportId: b.dataset.rback, decision:'Sent back', note}); if(!r || !r.success){ alert(err(r)); return; } load();
+      });
+      if($('exSendRep')) $('exSendRep').onclick = sendReport;
+      if($('exGive')) $('exGive').onclick = () => money('giveAdvance', '');
+      if($('exBillFor')) $('exBillFor').onclick = () => billForm({title:'Add bill for someone', types: D.types, kmRate: D.kmRate, rateFor, today: D.today, billAbove: 200, people: people(),
+        uploadAs: {id: coordSelf, name: D.me}, send: p => call(Object.assign({action:'addExpenseFor'}, p)), done: load});
       $('exCsv').onclick = csv;
       if($('exCoord')){
         $('exCoord').value = D.coordId || '';
         $('exCoordSave').onclick = async () => { const r = await call({action:'setAccountsCoord', empId: $('exCoord').value}); if(!r || !r.success){ alert(err(r)); return; } alert($('exCoord').value ? `${r.name} is now the accounts coordinator. She opens Accounts from her own approved phone.` : 'Accounts coordinator removed.'); load(); };
-        $('exRateSave').onclick = async () => { const r = await call({action:'setKmRate', rate: $('exRate').value.replace(/[^\d.]/g, '')}); if(!r || !r.success){ alert(err(r)); return; } alert(`New km bills use ₹${r.kmRate} per km.`); load(); };
+        $('exRP').onchange = () => { const id = $('exRP').value; $('exRPv').value = id && D.kmRates && D.kmRates[id] ? D.kmRates[id] : ''; };
+        $('exRPSave').onclick = async () => { const id = $('exRP').value; if(!id){ alert('Choose the person.'); return; }
+          const r = await call({action:'setKmRate', empId: id, rate: $('exRPv').value.replace(/[^\d.]/g, '')}); if(!r || !r.success){ alert(err(r)); return; }
+          alert(`New km bills of ${$('exRP').selectedOptions[0].textContent} use ₹${r.kmRate} per km.`); load(); };
+        root.querySelectorAll('[data-rpx]').forEach(b => b.onclick = async () => { if(!confirm('Remove this person\'s own rate? They will use the default rate.')) return;
+          const r = await call({action:'setKmRate', empId: b.dataset.rpx, clear: '1'}); if(!r || !r.success){ alert(err(r)); return; } load(); });
+        $('exRateSave').onclick = async () => { const r = await call({action:'setKmRate', rate: $('exRate').value.replace(/[^\d.]/g, '')}); if(!r || !r.success){ alert(err(r)); return; } alert(`New km bills use ₹${r.kmRate} per km (except people with their own rate).`); load(); };
       }
+    }
+    async function sendReport(){
+      const pv = await call({action:'previewExpenseReport'});
+      if(!pv || !pv.success){ alert(err(pv)); return; }
+      if(!pv.count){ alert('No checked bills to send. Verify the bills first.'); return; }
+      const ov = overlay('Month-end report', `<div class="ct-sec ex-form"><p class="card-sub" style="margin-top:0">${esc(pv.period.label)}: <b>${pv.count} checked bills, ${inr(pv.total)}</b>. The admin sees this and approves it.${pv.stillToCheck ? ` <b style="color:#b91c1c">${pv.stillToCheck} bill${pv.stillToCheck === 1 ? ' is' : 's are'} still not checked</b> – they go in the next report.` : ''}</p>
+        <div class="ex-tbl"><table><thead><tr><th>Employee</th><th class="r">Bills</th><th class="r">Total</th><th class="r">Given</th><th class="r">Balance</th></tr></thead><tbody>${pv.people.map(q => `<tr><td><b>${esc(q.empName)}</b>${q.km ? '<br><span style="font-size:12px;color:var(--muted)">' + q.km + ' km × ₹' + esc(q.kmRate) + '</span>' : ''}</td><td class="r">${q.count}</td><td class="r"><b>${inr(q.total)}</b></td><td class="r">${inr(q.given)}</td><td class="r">${inr(q.balance)}</td></tr>`).join('')}</tbody></table></div>
+        <label for="exRN">Note to the admin (optional)</label><input id="exRN" maxlength="200" placeholder="e.g. December claims, all bills checked">
+        <div class="ct-btns" style="margin-top:14px"><button type="button" class="ct-go" id="exRSend">Send to admin</button></div></div>`);
+      $('exRSend').onclick = async () => {
+        const b = $('exRSend'); b.disabled = true; b.textContent = 'Sending…';
+        const r = await call({action:'sendExpenseReport', note: $('exRN').value.trim()});
+        if(!r || !r.success){ alert(err(r)); b.disabled = false; b.textContent = 'Send to admin'; return; }
+        ov.remove(); alert(`Report sent to the admin: ${r.count} bills, ${inr(r.total)}.`); load();
+      };
     }
     async function verify(expId, decision, amount, reason){
       const r = await call({action:'verifyExpense', expId, decision, amount: amount == null ? '' : String(amount), reason: reason || ''});
@@ -6579,7 +6620,7 @@ window.tazatTrackerInstall = function(T){
     const r = await apiCall({action:'getExpensesAdmin', coordId: id});
     if(!r || !r.success){ $('acNums').innerHTML = `<div><span>${r && r.error === 'ADMIN_LOGIN_REQUIRED' ? 'Use your own approved phone (Link this phone) to open accounts.' : 'Could not load.'}</span></div>`; return; }
     const t = r.totals;
-    $('acNums').innerHTML = `<div class="${t.waitingCount ? 'warn' : ''}"><span>Bills to check</span><b>${t.waitingCount}</b></div><div><span>Money with staff</span><b>${inr(t.withStaff)}</b></div><div><span>Waiting admin approval</span><b>${t.verifiedCount}</b></div>`;
+    $('acNums').innerHTML = `<div class="${t.waitingCount ? 'warn' : ''}"><span>Bills to check</span><b>${t.waitingCount}</b></div><div><span>Money with staff</span><b>${inr(t.withStaff)}</b></div><div><span>Checked, not yet sent</span><b>${t.verifiedCount}</b></div>`;
   }
   function openCoordBook(){
     const id = ($('empSelect') || {}).value;
@@ -6605,7 +6646,7 @@ window.tazatTrackerInstall = function(T){
     <div id="exAdminRoot"><div class="loading">Loading…</div></div>`;
   team.parentNode.insertBefore(sec, team.nextSibling);
   const adminBook = makeBook($('exAdminRoot'), 'admin', p => apiCall(p), '');
-  const loadAdmin = async () => { await adminBook.load(); const d = adminBook.data; if(d && d.totals) $('snExp').textContent = (d.totals.verifiedCount || '') || ''; };
+  const loadAdmin = async () => { await adminBook.load(); const d = adminBook.data; if(d && d.totals) $('snExp').textContent = (d.reports || []).filter(r => r.status === 'Pending').length || ''; };
   window.tzExpensesOpen = action => { showAdminSection('expenses'); if(action === 'give') setTimeout(() => adminBook.money('giveAdvance'), 600); };
   const origShow = showAdminSection;
   showAdminSection = function(s){ const r = origShow.apply(this, arguments); if(s === 'expenses') loadAdmin(); return r; };
@@ -7567,6 +7608,8 @@ window.tazatTrackerInstall = function(T){
 </script>
 
 <style>
+  /* "Check In Here" removed from the employee screen (owner, 19 Dec 2026) */
+  #checkInBtn{display:none !important;}
   #dashPanel{display:none;}
   .sd-empty{text-align:center;padding:28px 18px;}
   .sd-empty b{display:block;font-size:16px;margin-bottom:6px;}
