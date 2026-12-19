@@ -9278,6 +9278,87 @@ window.tazatTrackerInstall = function(T){
 </script>
 
 <!-- ============================================================
+     VISIT + PHOTO MADE EASY
+     - "Log a hospital visit" sits at the top of the Dashboard (above My day), big and solid.
+     - The plain "Choose File" box becomes one big "Take photo" button that opens the camera.
+     ============================================================ -->
+<style>
+  #btnLogVisit.vu-big{background:var(--maroon,#7a1626) !important;color:#fff !important;border:0 !important;border-radius:16px !important;
+    padding:16px !important;font-size:17px !important;font-weight:800 !important;box-shadow:0 6px 16px rgba(122,22,38,.25);margin:0 0 14px !important;}
+  #visitPhotoInput.vu-hide{position:absolute !important;width:1px !important;height:1px !important;opacity:0 !important;pointer-events:none !important;}
+  .vu-cam{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:64px;margin:4px 0 0;border:2px dashed var(--maroon,#7a1626);
+    border-radius:16px;background:#fbf3f4;color:var(--maroon,#7a1626);font:inherit;font-size:17px;font-weight:800;cursor:pointer;}
+  .vu-cam.done{border-style:solid;background:#eef8f2;border-color:#1d7a46;color:#1d7a46;}
+  .vu-cam svg{width:26px;height:26px;}
+  .vu-req{color:#b3261e;font-weight:800;}
+</style>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const btn = $('btnLogVisit'), form = $('visitForm'), photoIn = $('visitPhotoInput');
+  if(!btn || !form || !photoIn) return;
+
+  // ---- big button, at the top of the Dashboard ----
+  btn.classList.add('vu-big');
+  btn.innerHTML = '📷 Log a hospital visit + photo';
+  function place(){
+    const dp = $('dashPanel'); if(!dp || btn.parentNode !== dp) return;
+    const anchor = $('sdEmpty');   // very top of the Dashboard, above My day
+    if(!anchor) return;
+    if(anchor.nextSibling !== btn) dp.insertBefore(btn, anchor.nextSibling);
+    if(btn.nextSibling !== form) dp.insertBefore(form, btn.nextSibling);
+  }
+  const dp = $('dashPanel');
+  if(dp){ place(); new MutationObserver(place).observe(dp, {childList: true}); }
+
+  // ---- one big camera button instead of "Choose File" ----
+  const cam = document.createElement('button'); cam.type = 'button'; cam.className = 'vu-cam'; cam.id = 'vuCam';
+  const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13.5" r="3.8"/></svg>';
+  const label = () => { const has = !!(photoIn.files && photoIn.files[0]);
+    cam.classList.toggle('done', has); cam.innerHTML = icon + (has ? 'Photo added · tap to retake' : 'Take photo'); };
+  photoIn.classList.add('vu-hide');
+  photoIn.parentNode.insertBefore(cam, photoIn);
+  cam.onclick = () => photoIn.click();
+  photoIn.addEventListener('change', () => setTimeout(label, 0));
+  // "Photo" heading -> "Photo (needed)"
+  const lab = Array.from(form.querySelectorAll('label')).find(l => l.textContent.trim() === 'Photo');
+  if(lab) lab.innerHTML = 'Photo <span class="vu-req">*</span> <span style="font-weight:400">(at least 1)</span>';
+  // reset when the form is cleared or opened again
+  new MutationObserver(label).observe(form, {attributes: true, attributeFilter: ['class']});
+  if(typeof closeVisitForm === 'function'){ const c = closeVisitForm; closeVisitForm = function(){ const r = c.apply(this, arguments); label(); return r; }; }
+  label();
+
+  // ---- "Punch in first" fix ----
+  // The app remembered the punch only in the session where you punched in. After closing and
+  // reopening the app (or picking your name later) Save Visit said "Punch in first" even though
+  // you were punched in. Now the app asks the server and remembers the punch again.
+  const viewer = () => (($('empSelect') || {}).value) || ($('empCard') && $('empCard').classList.contains('show') ? (($('empCardId') || {}).textContent || '').trim() : '');
+  async function ensurePunch(){
+    if(typeof pendingPunch !== 'undefined' && pendingPunch) return true;
+    const id = viewer(); if(!id) return false;
+    let st = null; try{ st = await apiCall({action:'getStatus', empId: id}); }catch(e){}
+    if(st && st.lastType === 'IN'){
+      const emp = (typeof roster !== 'undefined' ? roster : []).find(e => e.id === id);
+      pendingPunch = {empId: id, empName: emp ? emp.name : id};
+      return true;
+    }
+    return false;
+  }
+  window.tzEnsurePunch = ensurePunch;
+  if(typeof submitVisit === 'function'){
+    const sv = submitVisit;
+    submitVisit = async function(){ await ensurePunch(); return sv.apply(this, arguments); };
+  }
+  if(typeof onEmployeeChange === 'function'){
+    const oc = onEmployeeChange;
+    onEmployeeChange = async function(){ const r = await oc.apply(this, arguments); ensurePunch(); return r; };
+  }
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) ensurePunch(); });
+  setTimeout(ensurePunch, 1500);
+})();
+</script>
+
+<!-- ============================================================
      BACK BUTTON + PHONE BOTTOM BAR
      - Every pop-up, tab change and admin page change adds a step to the
        browser history, so the phone's Back button closes / goes back one
