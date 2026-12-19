@@ -4829,7 +4829,7 @@ window.tazatTrackerInstall = function(T){
     ov.innerHTML = `<div class="fp-box" role="dialog" aria-modal="true" aria-label="New facility">
       <h3>New facility</h3><div class="fp-note">Only the place itself. Machines are added on the service call or in Facilities.</div>
       <label for="fpName">Name *</label><input id="fpName" maxlength="100" value="${esc(name)}">
-      <label>Type *</label><div class="fp-types" role="radiogroup" aria-label="Type">${types.map(t => `<button type="button" role="radio" aria-checked="false" data-t="${esc(t)}"><span>${ICON[t] || '🏥'}</span>${esc(SHORT[t] || t)}</button>`).join('')}</div>
+      <label for="fpType">Type * <span style="font-weight:400">(hospital, clinic, lab…)</span></label><select id="fpType"><option value="">Choose the type…</option>${types.map(t => `<option value="${esc(t)}">${ICON[t] || '🏥'}  ${esc(t)}</option>`).join('')}</select>
       <div class="fp-g2"><div><label for="fpDist">District *</label><select id="fpDist"><option value="">Choose…</option>${ours.map(d => `<option>${esc(d)}</option>`).join('')}${rest.length ? '<option disabled>──────────</option>' + rest.map(d => `<option>${esc(d)}</option>`).join('') : ''}</select></div>
         <div><label for="fpArea">Area / town</label><input id="fpArea" maxlength="60" placeholder="e.g. Anna Nagar"></div></div>
       <div class="fp-g2"><div><label for="fpCon">Contact person</label><input id="fpCon" maxlength="60" placeholder="optional"></div>
@@ -4840,13 +4840,13 @@ window.tazatTrackerInstall = function(T){
     document.body.appendChild(ov);
     const $ = id => ov.querySelector('#' + id);
     let type = '';
-    ov.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; ov.querySelectorAll('[data-t]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); });
+    $('fpType').onchange = () => { type = $('fpType').value; };
     const shut = () => ov.remove();
     $('fpCancel').onclick = shut; ov.onclick = e => { if(e.target === ov) shut(); };
     async function save(force){
       const p = {action:'quickAddFacility', name: $('fpName').value.trim(), type, district: $('fpDist').value, area: $('fpArea').value.trim(), contact: $('fpCon').value.trim(), phone: $('fpPh').value.trim()};
       if(p.name.length < 3){ alert('Type the facility name.'); return; }
-      if(!type){ alert('Choose the type: Hospital, Clinic, Lab…'); return; }
+      if(!type){ alert('Choose the type: Hospital, Clinic, Lab…'); $('fpType').focus(); return; }
       if(!p.district){ alert('Choose the district.'); return; }
       if(c && $('fpGps') && $('fpGps').checked){ p.lat = c.lat; p.lng = c.lng; }
       const sid = o.staffId ? o.staffId() : ''; if(sid) p.empId = sid;
