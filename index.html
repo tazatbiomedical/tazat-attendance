@@ -3238,7 +3238,7 @@ function employeeLoggedIn(){
 }
 
 function updateNav(){
-  const showAdmin = isAdminDevice() || navAdminRevealed || !employeeLoggedIn();
+  const showAdmin = isAdminDevice() || navAdminRevealed || !employeeLoggedIn() || !!window.tzDevShowAdmin;
   const tabAdmin = document.getElementById('tabAdmin');
   tabAdmin.style.display = showAdmin ? '' : 'none';
   // If Admin was open and just got hidden, go back to Check-in.
@@ -6968,6 +6968,19 @@ window.tazatTrackerInstall = function(T){
   .dv-item button{width:auto;margin:0;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700;}
   .dv-approve{background:var(--maroon);color:#fff;border:0;}
   .dv-remove{background:#fff;color:#c0392b;border:1px solid #f1c7c2;}
+  body.dv-locked #desktopFlow,body.dv-locked #mobileFlow,body.dv-locked #manualBtnRow{display:none!important}
+  .dv-lockmsg{display:none;margin:0 0 10px;padding:9px 12px;border-radius:12px;background:#fff4e5;color:#8a4b00;font-size:12.5px;line-height:1.4}
+  body.dv-locked .dv-lockmsg{display:block}
+  .dv-av{display:none;margin:0 0 14px;padding:12px 14px;border-radius:14px;background:#eef2ff;border:1px solid #c7d2fe}
+  body.tz-admin-view .dv-av{display:block}
+  .dv-av b{display:block;font-size:13.5px;color:#1e1b4b;margin-bottom:6px}
+  .dv-av select{width:100%}
+  .dv-av small{display:block;margin-top:6px;color:#4338ca;font-size:11.5px;line-height:1.35}
+  .dv-avbar{display:none;margin:0 0 12px;padding:8px 12px;border-radius:12px;background:#4338ca;color:#fff;font-size:12.5px}
+  body.tz-admin-view.dv-viewing .dv-avbar{display:block}
+  .dv-adm{background:#eef2ff!important;color:#3730a3!important}
+  .dv-adm.on{background:#4338ca!important;color:#fff!important}
+  .dv-nolink{font-size:12.5px;color:var(--muted);margin:4px 0 0;line-height:1.5}
   .dv-mode{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:#f7f8fa;border:1px solid var(--border);margin:12px 0;}
   .dv-mode input{width:20px;height:20px;margin:2px 0 0;accent-color:#7a1626;flex:0 0 auto;}
   .dv-mode b{font-size:14px;display:block;}
@@ -7010,6 +7023,7 @@ window.tazatTrackerInstall = function(T){
     const card = document.createElement('div'); card.className = 'card'; card.id = 'dvCard';
     card.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg></span>Link this phone</div>
       <p class="card-sub">Link this phone to your name once. After the admin approves it, the app opens with your name and no PIN.</p>
+      <div class="dv-lockmsg">This device must be linked to your name before it can be used. Ask the admin to approve it after you send the request.</div>
       <div class="dv-row"><select id="dvWho" aria-label="Your name"><option value="">Choose your name</option></select><button type="button" id="dvAsk">Request approval</button></div>
       <div class="dv-wait" id="dvWait" style="display:none"></div>`;
     ok.parentNode.insertBefore(card, ok.nextSibling);
@@ -7059,6 +7073,9 @@ window.tazatTrackerInstall = function(T){
       const was = me.status;
       const r = await apiCall({action:'deviceStatus'});
       me = r || {status: 'None'};
+      window.tzDevShowAdmin = !!me.showAdmin; window.tzDevLock = me.lock === 'on';
+      if(typeof updateNav === 'function') try{ updateNav(); }catch(e){}
+      setTimeout(applyLock, 0);
       // while waiting, check every 10 seconds so approval shows up by itself
       if(me.status === 'Pending' && !poll) poll = setInterval(() => { if(!document.hidden) refresh(); }, 10000);
       if(me.status !== 'Pending' && poll){ clearInterval(poll); poll = null; }
@@ -7068,7 +7085,7 @@ window.tazatTrackerInstall = function(T){
         ok.innerHTML = `<i></i><span>${was === 'Pending' ? '<b>Approved!</b> ' : ''}This phone is approved for <b>${esc(me.empName)}</b> · no PIN needed</span>`; ok.style.display = 'flex';
         const sel = $('empSelect');
         if(sel && sel.value !== me.empId){ sel.value = me.empId; if(sel.value === me.empId) await onEmployeeChange(); }
-        if(sel) sel.disabled = true;
+        if(sel) sel.disabled = !isAdm();
         return;
       }
       ok.style.display = 'none';
@@ -7093,7 +7110,7 @@ window.tazatTrackerInstall = function(T){
     // approved phone: no PIN for its own employee, and no punching for anyone else
     const prevPin = ensurePinReady;
     ensurePinReady = async function(empId, empName){
-      if(me.status === 'Approved'){
+      if(me.status === 'Approved' && !(isAdm() && me.empId !== empId)){
         if(me.empId === empId) return true;
         alert(`This phone is registered to ${me.empName}. ${empName} must punch from their own phone.`);
         return false;
@@ -7102,9 +7119,59 @@ window.tazatTrackerInstall = function(T){
     };
     const prevIdentify = identifyEmployeeAndPunch;
     identifyEmployeeAndPunch = async function(empId, empName){
-      if(me.status === 'Approved' && me.empId !== empId){ alert(`This phone is registered to ${me.empName}. ${empName} must punch from their own phone.`); return; }
+      if(me.status === 'Approved' && me.empId !== empId && !isAdm()){ alert(`This phone is registered to ${me.empName}. ${empName} must punch from their own phone.`); return; }
       return prevIdentify.apply(this, arguments);
     };
+    // ---- lock + admin "view as employee" ----
+    function isAdm(){ return typeof adminUnlocked !== 'undefined' && !!adminUnlocked; }
+    const av = document.createElement('div'); av.className = 'dv-av'; av.id = 'dvAv';
+    av.innerHTML = '<b>👁 Admin: open an employee\'s screens</b><select id="dvAvSel" aria-label="Employee to view"></select><small>See and test their Check-in, Dashboard and Feed. Anything you save here is saved for that employee.</small>';
+    panel.insertBefore(av, ok);   // stays on Check-in, under Mark attendance
+    const bar = document.createElement('div'); bar.className = 'dv-avbar'; bar.id = 'dvAvBar';
+    function fillAv(){
+      const s = $('dvAvSel'), cur = ($('empSelect') || {}).value || '';
+      const list = typeof roster !== 'undefined' ? roster : [];
+      s.innerHTML = '<option value="">' + (me.status === 'Approved' ? 'Back to this device (' + esc(me.empName) + ')' : 'Choose an employee') + '</option>' + list.map(e => '<option value="' + esc(e.id) + '">' + esc(e.name) + ' (' + esc(e.id) + ')</option>').join('');
+      s.value = cur && cur !== me.empId ? cur : '';
+    }
+    $('dvAvSel').onchange = async () => {
+      const id = $('dvAvSel').value || (me.status === 'Approved' ? me.empId : '');
+      const sel = $('empSelect'); if(!sel) return;
+      sel.disabled = false; sel.value = id;
+      await onEmployeeChange();
+      markViewing();
+      if(id && typeof switchTab === 'function') switchTab('dash');
+    };
+    function markViewing(){
+      const dash = $('dashPanel');   // the Dashboard tab is built by a later add-on
+      if(dash && bar.parentNode !== dash) dash.insertBefore(bar, dash.firstChild);
+      const id = ($('empSelect') || {}).value || '';
+      const viewing = isAdm() && id && id !== me.empId;
+      document.body.classList.toggle('dv-viewing', !!viewing);
+      if(viewing){ const e = (typeof roster !== 'undefined' ? roster : []).find(x => x.id === id); bar.textContent = '👁 Admin view: ' + (e ? e.name : id) + ' · saves go to this employee'; }
+    }
+    let wasAdm = null;
+    function applyLock(){
+      const adm = isAdm();
+      document.body.classList.toggle('tz-admin-view', adm);
+      if(adm){ const first = panel.firstElementChild; if(first && first !== av && first.nextElementSibling !== av) panel.insertBefore(av, first.nextElementSibling); }   // right under Mark attendance
+      document.body.classList.toggle('dv-locked', !!window.tzDevLock && me.status !== 'Approved' && !adm);
+      if(adm !== wasAdm){
+        if(adm) fillAv();
+        else if(wasAdm){ // admin signed out: back to this device's own employee (or nobody)
+          const sel = $('empSelect');
+          if(sel && sel.value && sel.value !== (me.status === 'Approved' ? me.empId : '')){
+            sel.value = me.status === 'Approved' ? me.empId : '';
+            try{ onEmployeeChange(); }catch(e){}
+          }
+          if(sel) sel.disabled = me.status === 'Approved';
+        }
+        wasAdm = adm;
+      }
+      markViewing();
+    }
+    window.tzApplyLock = applyLock;
+    setInterval(applyLock, 1500);
     document.addEventListener('visibilitychange', () => { if(!document.hidden && me.status !== 'Approved' && typeof roster !== 'undefined' && roster.length) refresh(); });
     window.tzDeviceRefresh = refresh;
     const waitRoster = setInterval(() => { if(typeof roster !== 'undefined' && roster.length){ clearInterval(waitRoster); refresh(); } }, 500);
@@ -7125,6 +7192,8 @@ window.tazatTrackerInstall = function(T){
   sec.innerHTML = `<div class="card-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg></span>Phones</div>
     <p class="card-sub">Approve each employee's own phone once. Approving a new phone removes the old one.</p>
     <label class="dv-mode"><input type="checkbox" id="dvMode"><div><b>Only approved phones can punch</b><span>Turn on after everyone's phone is approved. Then nobody can punch for someone else, and PINs are no longer used.</span></div></label>
+    <label class="dv-mode"><input type="checkbox" id="dvLock"><div><b>Lock data to linked devices</b><span>Each employee's screens open only on their own approved phone or laptop. Your admin PIN still opens everything. Turn on after everyone below is linked.</span></div></label>
+    <div class="dv-nolink" id="dvNoLink"></div>
     <div class="dv-h">Waiting for approval</div><div class="dv-list" id="dvPending"><div class="loading">Loading…</div></div>
     <div class="dv-h">Approved phones</div><div class="dv-list" id="dvApproved"></div>`;
   team.parentNode.insertBefore(sec, team.nextSibling);
@@ -7133,13 +7202,22 @@ window.tazatTrackerInstall = function(T){
     const r = await apiCall({action:'getDevices'});
     if(!r || !Array.isArray(r.devices)){ $('dvPending').innerHTML = '<div class="sc-empty">Could not load. Check the internet and that you are logged in as admin.</div>'; return; }
     $('dvMode').checked = r.mode === 'on';
+    $('dvLock').checked = r.lock === 'on';
+    const linked = new Set(r.devices.filter(d => d.status === 'Approved').map(d => d.empId));
+    const notLinked = (typeof roster !== 'undefined' ? roster : []).filter(e => !linked.has(e.id));
+    $('dvNoLink').innerHTML = notLinked.length ? '<b>Not linked yet (' + notLinked.length + '):</b> ' + notLinked.map(e => esc(e.name)).join(', ') : '✓ Every employee has a linked device.';
     const pend = r.devices.filter(d => d.status === 'Pending'), appr = r.devices.filter(d => d.status === 'Approved');
     $('snPhones').textContent = pend.length || '';
     const item = (d, act) => `<div class="dv-item"><div class="dv-main"><b>${esc(d.empName)}</b> <span>${esc(d.empId)} · ${esc(d.deviceName)} · ${act === 'approve' ? 'asked ' + esc(fmt(d.requestedAt)) : 'last used ' + esc(fmt(d.lastSeen))}</span></div>
-      ${act === 'approve' ? `<button type="button" class="dv-approve" data-id="${esc(d.deviceId)}">Approve</button><button type="button" class="dv-remove" data-id="${esc(d.deviceId)}">Reject</button>` : `<button type="button" class="dv-remove" data-id="${esc(d.deviceId)}">Remove</button>`}</div>`;
+      ${act === 'approve' ? `<button type="button" class="dv-approve" data-id="${esc(d.deviceId)}">Approve</button><button type="button" class="dv-remove" data-id="${esc(d.deviceId)}">Reject</button>` : `<button type="button" class="dv-approve dv-adm ${d.showAdmin === 'Yes' ? 'on' : ''}" data-id="${esc(d.deviceId)}" data-on="${d.showAdmin === 'Yes' ? '1' : ''}">Admin tab: ${d.showAdmin === 'Yes' ? 'On' : 'Off'}</button><button type="button" class="dv-remove" data-id="${esc(d.deviceId)}">Remove</button>`}</div>`;
     $('dvPending').innerHTML = pend.length ? pend.map(d => item(d, 'approve')).join('') : '<div class="sc-empty">No phones waiting.</div>';
     $('dvApproved').innerHTML = appr.length ? appr.map(d => item(d, 'remove')).join('') : '<div class="sc-empty">No phones approved yet.</div>';
-    sec.querySelectorAll('.dv-approve').forEach(b => b.onclick = () => act('approveDevice', b.dataset.id));
+    sec.querySelectorAll('.dv-approve:not(.dv-adm)').forEach(b => b.onclick = () => act('approveDevice', b.dataset.id));
+    sec.querySelectorAll('.dv-adm').forEach(b => b.onclick = async () => {
+      const r2 = await apiCall({action:'setDeviceAdminTab', deviceId: b.dataset.id, on: b.dataset.on ? '0' : '1'});
+      if(!r2 || !r2.success){ alert(err(r2)); return; }
+      load();
+    });
     sec.querySelectorAll('.dv-remove').forEach(b => b.onclick = () => { if(confirm('Remove this phone? The employee will need to request approval again.')) act('removeDevice', b.dataset.id); });
   }
   async function act(action, id){
@@ -7152,6 +7230,12 @@ window.tazatTrackerInstall = function(T){
     if(on && !confirm('Only approved phones will be able to punch. Make sure everyone\'s phone is approved first. Continue?')){ $('dvMode').checked = false; return; }
     const r = await apiCall({action:'setDeviceMode', mode: on ? 'on' : 'off'});
     if(!r || !r.success){ alert(err(r)); $('dvMode').checked = !on; }
+  };
+  $('dvLock').onchange = async () => {
+    const on = $('dvLock').checked;
+    if(on && !confirm('Each employee will be able to open their screens only on their own approved device. Anyone in the "Not linked yet" list will be locked out until their device is approved. Continue?')){ $('dvLock').checked = false; return; }
+    const r = await apiCall({action:'setDataLock', mode: on ? 'on' : 'off'});
+    if(!r || !r.success){ alert(err(r)); $('dvLock').checked = !on; }
   };
   const origShow = showAdminSection;
   showAdminSection = function(s){ const r = origShow.apply(this, arguments); if(s === 'phones') load(); return r; };
@@ -7932,7 +8016,7 @@ window.tazatTrackerInstall = function(T){
   // what stays on Check-in
   const attIn = $('empSelect') || $('mobileFlow');
   const att = attIn ? attIn.closest('#punchPanel > *') : null;     // the Mark attendance card
-  const KEEP = new Set(['empCard', 'workingBanner', 'dvCard', 'dvOk', 'checkInReminder', 'checkInBtn', 'outDetails']);
+  const KEEP = new Set(['dvAv', 'empCard', 'workingBanner', 'dvCard', 'dvOk', 'checkInReminder', 'checkInBtn', 'outDetails']);
   const keep = el => el === att || KEEP.has(el.id) || el.tagName === 'SCRIPT' || el.tagName === 'STYLE';
 
   // tab
@@ -9283,6 +9367,9 @@ window.tazatTrackerInstall = function(T){
      - The plain "Choose File" box becomes one big "Take photo" button that opens the camera.
      ============================================================ -->
 <style>
+  body.tz-out .tz-needin{display:none !important}
+  .tz-outhint{display:none;margin:0 0 14px;padding:13px 14px;border-radius:16px;background:#f4f5f8;border:1px dashed #c9ccd6;color:#5b6170;font-size:13.5px;font-weight:600;text-align:center}
+  body.tz-out .tz-outhint{display:block}
   #btnLogVisit.vu-big{background:var(--maroon,#7a1626) !important;color:#fff !important;border:0 !important;border-radius:16px !important;
     padding:16px !important;font-size:17px !important;font-weight:800 !important;box-shadow:0 6px 16px rgba(122,22,38,.25);margin:0 0 14px !important;}
   #visitPhotoInput.vu-hide{position:absolute !important;width:1px !important;height:1px !important;opacity:0 !important;pointer-events:none !important;}
@@ -9355,6 +9442,36 @@ window.tazatTrackerInstall = function(T){
   }
   document.addEventListener('visibilitychange', () => { if(!document.hidden) ensurePunch(); });
   setTimeout(ensurePunch, 1500);
+  // ---- "Log a hospital visit" + photos only while punched in ----
+  // Before punch-in (or after punch-out) the dashboard still works for expenses, requests, tasks, leave…
+  // but every Log visit button is hidden and a short hint shows instead.
+  let tzIn = null, tzFor = '';
+  const hint = document.createElement('div'); hint.className = 'tz-outhint'; hint.textContent = '📷 Punch IN to log a hospital visit and add photos';
+  function tagButtons(){
+    const big = document.getElementById('btnLogVisit');
+    const vf = document.getElementById('visitForm');
+    // add the class only once: re-adding still counts as a change and would wake the other watchers again
+    if(big && !big.classList.contains('tz-needin')) big.classList.add('tz-needin');
+    if(vf){ if(!vf.classList.contains('tz-needin')) vf.classList.add('tz-needin'); if(vf.nextSibling !== hint) vf.parentNode.insertBefore(hint, vf.nextSibling); }   // after the form: the button/form order is kept by place()
+    document.querySelectorAll('button:not(.tz-needin)').forEach(b => { if(/^\s*(📷\s*)?Log visit\s*$/i.test(b.textContent)) b.classList.add('tz-needin'); });
+  }
+  function setIn(on){ tzIn = on; document.body.classList.toggle('tz-out', !on); if(!on && typeof closeVisitForm === 'function' && document.getElementById('visitForm') && document.getElementById('visitForm').classList.contains('show')) try{ closeVisitForm(); }catch(e){} }
+  async function checkIn(){
+    const id = viewer();
+    tzFor = id;
+    if(!id){ setIn(false); return; }
+    let st = null; try{ st = await apiCall({action:'getStatus', empId: id}); }catch(e){}
+    if(viewer() !== id) return;               // employee changed meanwhile
+    if(st && (st.lastType === 'IN' || st.lastType === 'OUT')) setIn(st.lastType === 'IN');
+    else if(st) setIn(false);
+  }
+  window.tzCheckPunchIn = checkIn;
+  new MutationObserver(() => { tagButtons(); if(viewer() !== tzFor) checkIn(); }).observe(document.body, {childList: true, subtree: true});
+  // after a Punch IN / OUT tap, re-check a few seconds later
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if(b && /punch|confirm/i.test(b.textContent)) [2500, 6000].forEach(t => setTimeout(checkIn, t)); }, true);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) checkIn(); });
+  setInterval(() => { if(!document.hidden) checkIn(); }, 120000);
+  tagButtons(); setTimeout(checkIn, 1200);
 })();
 </script>
 
