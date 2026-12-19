@@ -6588,7 +6588,19 @@ window.tazatTrackerInstall = function(T){
       ${st.money.length ? `<div class="ex-h">Money given / returned</div>${st.money.map(l => `<div class="ex-item"><div class="m"><b>${l.kind === 'Advance' ? 'Money given' : l.kind === 'Paid' ? 'Paid' : 'Cash returned'}${l.mode ? ' · ' + esc(l.mode) : ''}</b><span class="c">${dmyIso(l.date)}${l.note ? ' · ' + esc(l.note) : ''}${l.givenBy ? ' · by ' + esc(l.givenBy) : ''}</span></div><span class="ex-amt">${inr(l.amount)}</span>${l.receiptUrl ? `<a href="${esc(l.receiptUrl)}" target="_blank" rel="noopener">Receipt</a>` : ''}</div>`).join('')}` : ''}
     </div>`;
   }
-  function printStatement(st){
+  // Inside the Android app the page cannot print, and window.open would replace the app screen.
+  // So the app opens the statement in Chrome (a 15-minute private link), where Print / Save as PDF works.
+  const inApp = () => document.body.classList.contains('tz-app') || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  async function printStatement(st, call){
+    if(inApp()){
+      const day = st.from || '';
+      const r = call ? await call({action:'statementLinkFor', empId: st.empId, day})
+                     : await apiCall({action:'statementLink', empId: st.empId, day});
+      if(!r || !r.success || !r.token){ alert(r && (r.message || r.error) && !/Unknown action/i.test(r.error || '') ? (r.message || r.error)
+        : 'Print / PDF needs the latest server update (Expenses.gs). Ask the admin to update it.'); return; }
+      window.location.href = API_URL + '?action=statementPage&t=' + encodeURIComponent(r.token);
+      return;
+    }
     const w = window.open('', '_blank');
     if(!w){ alert('Allow pop-ups to print.'); return; }
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Expense statement ${esc(st.empName)} ${esc(st.label)}</title>
@@ -6614,7 +6626,7 @@ window.tazatTrackerInstall = function(T){
       const prevDay = (() => { const d = new Date(st.from + 'T12:00:00'); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); })();
       body.innerHTML = `<div class="ex-tabs"><button type="button" data-p="">This period</button><button type="button" data-p="${prevDay}">Previous period</button><button type="button" id="stPrint">Print / PDF</button></div>${statementView(st)}`;
       body.querySelectorAll('[data-p]').forEach(b => { b.classList.toggle('on', (b.dataset.p || '') === (day || '')); b.onclick = () => show(b.dataset.p); });
-      $('stPrint').onclick = () => printStatement(cur);
+      $('stPrint').onclick = () => printStatement(cur, call);
     }
     show('');
   }
@@ -9262,6 +9274,91 @@ window.tazatTrackerInstall = function(T){
   }
   const prev = showAdminSection;
   showAdminSection = function(s){ const r = prev.apply(this, arguments); if(s === 'targets') load(); return r; };
+})();
+</script>
+
+<!-- ============================================================
+     BACK BUTTON + PHONE BOTTOM BAR
+     - Every pop-up, tab change and admin page change adds a step to the
+       browser history, so the phone's Back button closes / goes back one
+       step at a time instead of closing the app.
+     - Bottom sheets get room for the phone's navigation bar, so buttons
+       like "Send request" are never hidden behind it.
+     ============================================================ -->
+<style>
+  :root{ --tz-bot:max(env(safe-area-inset-bottom,0px), var(--safe-area-inset-bottom,0px)); }
+  .fp-box,.fc-dlg,.sc-dlg,.fm-dlg,.trk-card{padding-bottom:calc(22px + var(--tz-bot)) !important;}
+  .ct-ov{padding-bottom:calc(40px + var(--tz-bot)) !important;}
+  body.tz-app .fp-box,body.tz-app .fc-dlg,body.tz-app .sc-dlg,body.tz-app .fm-dlg{padding-bottom:calc(30px + var(--tz-bot)) !important;max-height:calc(92vh - var(--tz-top,0px)) !important;}
+</style>
+<script>
+(function(){
+  const stack = [];          // {undo, el?}
+  let fromBack = false;
+  function add(undo, el){
+    const e = {undo, el}; stack.push(e);
+    try{ history.pushState({tzb: stack.length}, ''); }catch(x){}
+    return e;
+  }
+  // the thing closed by itself (Cancel / Close / Save): drop its history step quietly
+  function done(e){
+    const i = stack.indexOf(e); if(i < 0) return;
+    stack.splice(i, 1);
+    try{ history.back(); }catch(x){}
+  }
+  window.addEventListener('popstate', ev => {
+    const st = ev.state || {};
+    if(st.tzDrawer) return;
+    const depth = Number(st.tzb) || 0;
+    while(stack.length > depth){
+      const e = stack.pop();
+      fromBack = true;
+      try{ e.undo(); }catch(x){}
+      fromBack = false;
+    }
+  });
+  window.tzBack = {add, done, get busy(){ return fromBack; }};
+
+  // ---- pop-ups (all add-ons append them to <body>) ----
+  const SEL = '.ct-ov,.fc-ov,.fp-ov,.sc-ov,.trk-sheet,.fm-ov';
+  function closeOv(el){
+    if(!el.isConnected) return;
+    const btn = el.querySelector('[data-x],#fpCancel,.trk-later') ||
+      [...el.querySelectorAll('button')].find(b => /^(cancel|close|×|later|not now)$/i.test((b.textContent || '').trim()));
+    if(btn) btn.click();
+    if(el.isConnected) el.remove();
+  }
+  new MutationObserver(muts => {
+    muts.forEach(m => {
+      m.addedNodes.forEach(n => { if(n.nodeType === 1 && n.matches && n.matches(SEL) && !stack.some(e => e.el === n)) add(() => closeOv(n), n); });
+      m.removedNodes.forEach(n => { const e = stack.find(x => x.el === n); if(e && !fromBack) done(e); });
+    });
+  }).observe(document.body, {childList: true});
+
+  // ---- bottom tabs: Back returns to the tab you came from ----
+  let curTab = 'punch';
+  const wrapTab = () => {
+    const orig = window.switchTab; if(typeof orig !== 'function' || orig.__tzBack) return;
+    const w = function(t){
+      const prev = curTab, r = orig.apply(this, arguments); curTab = t;
+      if(!fromBack && t !== prev) add(() => { curTab = prev; switchTab(prev); });
+      return r;
+    };
+    w.__tzBack = true; switchTab = w;
+  };
+  // ---- admin pages: Back returns to the page you came from ----
+  const wrapSec = () => {
+    const orig = window.showAdminSection; if(typeof orig !== 'function' || orig.__tzBack) return;
+    const w = function(sec){
+      const prev = typeof currentAdminSection === 'function' ? currentAdminSection() : '';
+      const r = orig.apply(this, arguments);
+      if(!fromBack && prev && sec && prev !== sec && document.body.classList.contains('tz-admin-open')) add(() => showAdminSection(prev));
+      return r;
+    };
+    w.__tzBack = true; showAdminSection = w;
+  };
+  wrapTab(); wrapSec();
+  window.addEventListener('load', () => setTimeout(() => { wrapTab(); wrapSec(); }, 0));
 })();
 </script>
 
