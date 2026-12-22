@@ -9480,6 +9480,247 @@ window.tazatTrackerInstall = function(T){
 })();
 </script>
 
+<!-- ===== Hospitals: search every facility + one-page record (Hospitals.gs) ===== -->
+<style>
+  .hs-search{display:flex;flex-direction:column;gap:8px}
+  .hs-search input,.hs-search select{margin:0}
+  .hs-row2{display:flex;gap:8px}.hs-row2 select{flex:1;min-width:0}
+  .hs-item{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line,#e5e7eb);border-radius:14px;padding:12px 14px;margin:8px 0;cursor:pointer;width:100%;text-align:left;font:inherit;color:inherit}
+  .hs-item:active{background:#faf5f6}
+  .hs-ic{width:40px;height:40px;border-radius:12px;background:#f7eef0;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+  .hs-item b{display:block;font-size:15px}.hs-item small{display:block;color:var(--muted,#6b7280);font-size:12.5px;margin-top:2px}
+  .hs-hit{color:var(--maroon,#7a1626)!important;font-weight:700}
+  .hs-more{text-align:center;color:var(--muted,#6b7280);font-size:12.5px;padding:8px}
+  .hr-dlg{max-width:720px!important}
+  .hr-head h3{margin:0 0 4px;font-size:20px}
+  .hr-meta{color:var(--muted,#6b7280);font-size:13px;margin:2px 0}
+  .hr-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+  .hr-chip{font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;background:#f1f2f5;color:#374151}
+  .hr-chip.brand{background:#f7eef0;color:var(--maroon,#7a1626)}.hr-chip.red{background:#fdecec;color:#b42318}.hr-chip.warn{background:#fff4e0;color:#a15c00}.hr-chip.green{background:#e8f6ee;color:#137a3d}
+  details.hr-sec{border:1px solid var(--line,#e5e7eb);border-radius:14px;margin:10px 0;background:#fff;overflow:hidden}
+  details.hr-sec>summary{list-style:none;cursor:pointer;padding:13px 14px;display:flex;align-items:center;gap:10px;font-weight:800;font-size:15px}
+  details.hr-sec>summary::-webkit-details-marker{display:none}
+  details.hr-sec>summary .n{margin-left:auto;font-size:12px;font-weight:800;background:#f1f2f5;border-radius:999px;padding:2px 9px;color:#374151}
+  details.hr-sec>summary::after{content:'›';font-size:20px;color:#9ca3af;transition:transform .15s}
+  details.hr-sec[open]>summary::after{transform:rotate(90deg)}
+  details.hr-sec.empty>summary{color:#9ca3af}
+  .hr-body{padding:0 14px 12px}
+  .hr-card{border-top:1px solid #f0f1f3;padding:10px 0}
+  .hr-card:first-child{border-top:0;padding-top:0}
+  .hr-card b{font-size:14px}.hr-card .m{display:block;color:var(--muted,#6b7280);font-size:12.5px;margin-top:2px}
+  .hr-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .hr-acts a,.hr-acts button{font:inherit;font-size:13px;font-weight:700;border-radius:10px;padding:7px 12px;border:1px solid var(--line,#e5e7eb);background:#fff;color:#111827;text-decoration:none;cursor:pointer}
+  .hr-acts .call{background:var(--maroon,#7a1626);color:#fff;border-color:transparent}
+  .hr-acts .wa{background:#e8f6ee;color:#137a3d;border-color:transparent}
+  .hr-acts .del{color:#b42318}
+  .hr-ph{display:flex;gap:6px;margin-top:6px}.hr-ph img{width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid #eee}
+  .hr-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+  .hr-tbl th{text-align:left;color:var(--muted,#6b7280);font-weight:700;padding:6px 6px 6px 0;border-bottom:1px solid #eee;white-space:nowrap}
+  .hr-tbl td{padding:7px 6px 7px 0;border-bottom:1px solid #f4f4f6;vertical-align:top}
+  .hr-scroll{overflow-x:auto}
+  .hr-due.red{color:#b42318;font-weight:800}.hr-due.warn{color:#a15c00;font-weight:800}
+  .hr-form{background:#faf9fa;border:1px solid #eee;border-radius:12px;padding:12px;margin:8px 0}
+  .hr-form label{display:block;font-size:12px;font-weight:700;color:#374151;margin:8px 0 3px}
+  .hr-form input,.hr-form select{margin:0;width:100%}
+  .hr-2{display:flex;gap:8px}.hr-2>div{flex:1;min-width:0}
+  .hr-add{width:100%;margin-top:8px;font:inherit;font-weight:800;font-size:14px;padding:11px;border-radius:12px;border:1.5px dashed var(--maroon,#7a1626);background:#fff;color:var(--maroon,#7a1626);cursor:pointer}
+  .hr-seen{margin-top:10px;border-top:1px dashed #e5e7eb;padding-top:8px}
+  .hr-seen h4{margin:0 0 4px;font-size:12.5px;color:var(--muted,#6b7280)}
+  .hr-none{color:#9ca3af;font-size:13px;padding:2px 0 4px}
+</style>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const nav = document.querySelector('nav.tabs'), page = document.querySelector('main.page');
+  if(!nav || !page) return;
+  const ICON = {'Hospital':'🏥','Govt hospital':'🏛️','PHC / Health centre':'🏘️','Clinic':'🩺','Nursing home':'🛏️','Lab':'🧪','Scan centre':'📡','Dental':'🦷','Eye':'👁️','Dialysis':'💧','Blood bank':'🩸'};
+  const isAdmin = () => typeof adminUnlocked !== 'undefined' && !!adminUnlocked;
+  function viewer(){
+    const sel = $('empSelect'); if(sel && sel.value) return sel.value;
+    try{ const l = JSON.parse(localStorage.getItem('tazat_last_emp') || 'null'); if(l && l.empId) return l.empId; }catch(e){}
+    return '';
+  }
+  const ask = p => apiCall(Object.assign({empId: viewer()}, p));
+  const errText = r => r && (r.message || r.error) ? (r.error === 'ADMIN_LOGIN_REQUIRED' ? 'Only the admin can do this.' : (r.message || r.error)) : 'Could not load. Check the internet.';
+  const day = s => { if(!s) return ''; const d = new Date(String(s).length === 10 ? s + 'T00:00:00' : s); return isNaN(d) ? String(s) : d.toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'}); };
+  const dueCls = s => { if(!s) return ''; const t = new Date().toISOString().slice(0, 10), in30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10); return s < t ? 'red' : s <= in30 ? 'warn' : ''; };
+  const tel = s => String(s || '').replace(/[^\d+]/g, '');
+  const wa = s => { let d = String(s || '').replace(/\D/g, ''); if(d.length === 10) d = '91' + d; return d; };
+
+  // ---------- tab + panel ----------
+  const tab = document.createElement('div'); tab.className = 'tab'; tab.id = 'tabHosp';
+  tab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M12 9v6M9 12h6"/></svg><span>Hospitals</span>';
+  tab.onclick = () => switchTab('hosp');
+  nav.insertBefore(tab, $('tabAdmin') || null);
+  const panel = document.createElement('div'); panel.className = 'panel'; panel.id = 'hospPanel'; panel.style.display = 'none';
+  panel.innerHTML = `<div class="card"><div class="card-title"><span class="ic">🏥</span>Hospitals & contacts</div>
+      <p class="card-sub">Search a hospital, clinic or lab, or a contact's name or phone. Tap one to see everything about it.</p>
+      <div class="hs-search"><input type="search" id="hsQ" placeholder="Search name, area, contact or phone" autocomplete="off" aria-label="Search hospitals">
+        <div class="hs-row2"><select id="hsDist" aria-label="District"><option value="">All districts</option></select><select id="hsType" aria-label="Type"><option value="">All types</option></select></div></div></div>
+    <div id="hsList"></div>`;
+  page.appendChild(panel);
+  const prevSwitch = switchTab;
+  switchTab = function(t){
+    tab.classList.toggle('active', t === 'hosp');
+    if(t === 'hosp'){
+      ['tabPunch', 'tabFeed', 'tabAdmin', 'tabDash', 'tabCalls'].forEach(id => $(id) && $(id).classList.remove('active'));
+      ['punchPanel', 'adminPanel', 'feedPanel', 'dashPanel', 'callsPanel'].forEach(id => { if($(id)) $(id).style.display = 'none'; });
+      panel.style.display = 'block';
+      if(typeof stopAdminPolling === 'function') stopAdminPolling();
+      window.scrollTo(0, 0); fillFilters(); search(); return;
+    }
+    panel.style.display = 'none';
+    return prevSwitch.apply(this, arguments);
+  };
+
+  let filtersDone = false;
+  async function fillFilters(){
+    if(filtersDone) return;
+    const r = await apiCall({action:'getFacilityPicker'});
+    if(!r || !Array.isArray(r.facilities)) return;
+    filtersDone = true;
+    const ds = (r.districts && r.districts.length ? r.districts : [...new Set(r.facilities.map(f => f.district).filter(Boolean))]).slice().sort();
+    const ts = r.types && r.types.length ? r.types : [...new Set(r.facilities.map(f => f.type).filter(Boolean))];
+    $('hsDist').insertAdjacentHTML('beforeend', ds.map(d => `<option>${esc(d)}</option>`).join(''));
+    $('hsType').insertAdjacentHTML('beforeend', ts.map(t => `<option value="${esc(t)}">${ICON[t] || '➕'} ${esc(t)}</option>`).join(''));
+  }
+  let timer = null, seq = 0;
+  $('hsQ').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 350); };
+  $('hsDist').onchange = $('hsType').onchange = () => search();
+  async function search(){
+    const my = ++seq, box = $('hsList');
+    const q = $('hsQ').value.trim(), district = $('hsDist').value, type = $('hsType').value;
+    if(!q && !district && !type){ box.innerHTML = '<div class="hs-more">Type a name, or pick a district or type.</div>'; return; }
+    box.innerHTML = '<div class="loading">Searching…</div>';
+    const r = await ask({action:'hospSearch', q, district, type});
+    if(my !== seq) return;
+    if(!r || !r.success){ box.innerHTML = `<div class="card"><div class="hr-none">${esc(errText(r))}</div></div>`; return; }
+    if(!r.items.length){ box.innerHTML = '<div class="hs-more">Nothing found. Add a new place from Log a visit or a service call.</div>'; return; }
+    box.innerHTML = r.items.map((f, i) => `<button type="button" class="hs-item" data-i="${i}"><span class="hs-ic">${ICON[f.type] || '➕'}</span><span style="min-width:0">
+        <b>${esc(f.name)}</b><small>${esc([f.type, f.area, f.district].filter(Boolean).join(' · '))}${f.contacts ? ` · ${f.contacts} contact${f.contacts > 1 ? 's' : ''}` : ''}</small>
+        ${f.hit && f.hit !== 'name' ? `<small class="hs-hit">Found by ${esc(f.hit)}</small>` : ''}</span></button>`).join('')
+      + (r.total > r.items.length ? `<div class="hs-more">Showing ${r.items.length} of ${r.total}. Type more to narrow it down.</div>` : '');
+    box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => openRecord({facId: r.items[+b.dataset.i].facId}));
+  }
+
+  // ---------- one-page record ----------
+  async function openRecord(key){
+    const ov = document.createElement('div'); ov.className = 'fc-ov';
+    ov.innerHTML = `<div class="fc-dlg hr-dlg" role="dialog" aria-modal="true"><div id="hrBody" class="loading">Loading…</div>
+      <div class="fc-btns"><button type="button" class="fc-cancel">Close</button></div></div>`;
+    document.body.appendChild(ov);
+    ov.onclick = e => { if(e.target === ov) ov.remove(); };
+    ov.querySelector('.fc-cancel').onclick = () => ov.remove();
+    const body = ov.querySelector('#hrBody');
+    let R = null;
+    async function load(openSec){
+      R = await ask(Object.assign({action:'hospRecord'}, key));
+      body.className = '';
+      if(!R || !R.success){ body.innerHTML = `<div class="hr-none">${esc(errText(R))}</div>`; return; }
+      key = {facId: R.facility.facId};
+      render(openSec);
+    }
+    function sec(id, icon, title, n, inner, open){
+      return `<details class="hr-sec ${n ? '' : 'empty'}" data-sec="${id}" ${open ? 'open' : ''}><summary><span>${icon}</span>${esc(title)}<span class="n">${n}</span></summary><div class="hr-body">${inner}</div></details>`;
+    }
+    const none = t => `<div class="hr-none">${esc(t)}</div>`;
+    const photos = a => a && a.length ? `<div class="hr-ph">${a.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Visit photo" loading="lazy"></a>`).join('')}</div>` : '';
+    function render(openSec){
+      const f = R.facility, today = new Date().toISOString().slice(0, 10);
+      const due = R.machines.filter(m => dueCls(m.nextCal));
+      const openFu = R.followUps.filter(x => x.status === 'Open');
+      const openSc = R.serviceCalls.filter(c => !/^(Done|Closed|Cancelled)/i.test(c.status || ''));
+      const contactsHtml = (R.contacts.length ? R.contacts.map((c, i) => `<div class="hr-card"><b>${esc(c.name || 'No name')}</b>
+          <span class="m">${esc([c.role, c.dept].filter(Boolean).join(' · '))}</span>
+          ${c.phone ? `<span class="m">📞 ${esc(c.phone)}</span>` : ''}${c.email ? `<span class="m">✉️ ${esc(c.email)}</span>` : ''}${c.note ? `<span class="m">📝 ${esc(c.note)}</span>` : ''}
+          <span class="m">Added by ${esc(c.addedBy || '-')}${c.addedAt ? ' · ' + esc(day(c.addedAt)) : ''}</span>
+          <div class="hr-acts">${c.phone ? `<a class="call" href="tel:${esc(tel(c.phone))}">Call</a>` : ''}${c.whatsapp || c.phone ? `<a class="wa" href="https://wa.me/${esc(wa(c.whatsapp || c.phone))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+            <button type="button" data-edit="${i}">Edit</button>${isAdmin() ? `<button type="button" class="del" data-del="${i}">Remove</button>` : ''}</div></div>`).join('') : none('No contacts saved yet.'))
+        + `<div id="hrForm"></div><button type="button" class="hr-add" id="hrAdd">+ Add contact</button>`
+        + (R.seenContacts.length ? `<div class="hr-seen"><h4>Seen in records, not saved yet</h4>${R.seenContacts.map((c, i) => `<div class="hr-card"><b>${esc(c.name || c.phone)}</b>
+            ${c.name && c.phone ? `<span class="m">📞 ${esc(c.phone)}</span>` : ''}<span class="m">${esc(c.source)}${c.at ? ' · ' + esc(day(c.at)) : ''}</span>
+            <div class="hr-acts">${/\d{6,}/.test(String(c.phone).replace(/\D/g, '')) ? `<a class="call" href="tel:${esc(tel(c.phone))}">Call</a>` : ''}<button type="button" data-keep="${i}">Save as contact</button></div></div>`).join('')}</div>` : '');
+      const machinesHtml = R.machines.length ? R.machines.map(m => `<div class="hr-card"><b>${esc(m.equipment)}${m.make || m.model ? ' · ' + esc([m.make, m.model].filter(Boolean).join(' ')) : ''}</b>
+          <span class="m">${esc([m.serial ? 'Serial ' + m.serial : '', m.department, m.ownership].filter(Boolean).join(' · '))}</span>
+          <span class="m">Last calibration ${esc(day(m.lastCal)) || '-'} · next due <span class="hr-due ${dueCls(m.nextCal)}">${esc(day(m.nextCal)) || '-'}${m.nextCal && m.nextCal < today ? ' (late)' : ''}</span></span>
+          ${m.contractEnd ? `<span class="m">Contract / rental ends ${esc(day(m.contractEnd))}</span>` : ''}</div>`).join('') : none('No machines recorded.');
+      const certHtml = R.certificates.length ? R.certificates.map(c => `<div class="hr-card"><b>${esc(c.certNo)} · ${esc(c.equipment)}</b>
+          <span class="m">${esc(c.type || 'Certificate')} · calibrated ${esc(day(c.calDate))} · next due <span class="hr-due ${dueCls(c.dueDate)}">${esc(day(c.dueDate))}</span></span>
+          <span class="m">${esc(c.status)}${c.invoiceNo ? ' · invoice ' + esc(c.invoiceNo) : ''} · by ${esc(c.empName)}</span>
+          ${c.pdf ? `<div class="hr-acts"><a href="${esc(c.pdf)}" target="_blank" rel="noopener">Open PDF</a></div>` : ''}</div>`).join('') : none('No certificates yet.');
+      const invHtml = R.invoices ? (R.invoices.length ? R.invoices.map(v => `<div class="hr-card"><b>${esc(v.invNo)} · ₹ ${esc(Number(v.total || 0).toLocaleString('en-IN'))}</b>
+          <span class="m">${esc(v.kind)} · ${esc(day(v.createdAt))} · ${esc(v.status)}${v.paidAt ? ' on ' + esc(day(v.paidAt)) : ''}</span>${v.certNos ? `<span class="m">Certificates: ${esc(v.certNos)}</span>` : ''}
+          ${v.pdf ? `<div class="hr-acts"><a href="${esc(v.pdf)}" target="_blank" rel="noopener">Open PDF</a></div>` : ''}</div>`).join('') : none('No bills yet.')) : '';
+      const visitHtml = R.visits.length ? R.visits.map(v => `<div class="hr-card"><b>${esc(v.outcome)} · ${esc(v.empName)}</b><span class="m">${esc(day(v.at))}</span>
+          ${v.note ? `<span class="m">${esc(v.note)}</span>` : ''}${v.contact ? `<span class="m">Met: ${esc(v.contact)}</span>` : ''}${v.nextDate ? `<span class="m">Go back on ${esc(day(v.nextDate))}</span>` : ''}${photos(v.photos)}</div>`).join('') : none('No visits logged yet.');
+      const fuHtml = R.followUps.length ? R.followUps.map(x => `<div class="hr-card"><b>${esc(x.reason)} · due <span class="hr-due ${x.status === 'Open' ? dueCls(x.dueDate) : ''}">${esc(day(x.dueDate))}</span></b>
+          <span class="m">${esc(x.what)}</span><span class="m">${esc(x.empName)} · ${esc(x.status)}</span></div>`).join('') : none('No follow-ups.');
+      const scHtml = R.serviceCalls.length ? R.serviceCalls.map(c => `<div class="hr-card"><b>${esc(c.callId)} · ${esc(c.equipment)}</b><span class="m">${esc(c.problem)}</span>
+          <span class="m">${esc(c.priority)} · ${esc(c.status)}${c.workType ? ' · ' + esc(c.workType) : ''} · ${esc(c.assignedName || 'Not assigned')} · ${esc(day(c.createdAt))}</span></div>`).join('') : none('No service calls.');
+      const tkHtml = R.tasks.length ? R.tasks.map(t => `<div class="hr-card"><b>${esc(t.type)} · due ${esc(day(t.dueDate))}</b><span class="m">${esc(t.detail)}</span><span class="m">${esc(t.who)} · ${esc(t.status)}</span></div>`).join('') : none('No tasks.');
+      const tcHtml = R.teleCalls.length ? R.teleCalls.map(c => `<div class="hr-card"><b>${esc(c.result)} · ${esc(c.empName)}</b><span class="m">${esc(day(c.at))}${c.nextDate ? ' · call back ' + esc(day(c.nextDate)) : ''}</span>${c.note ? `<span class="m">${esc(c.note)}</span>` : ''}</div>`).join('') : none('No telecaller calls.');
+      const o = openSec || 'contacts';
+      body.innerHTML = `<div class="hr-head"><h3>${ICON[f.type] || '➕'} ${esc(f.name)}</h3>
+          <div class="hr-meta">${esc([f.type, f.area, f.district].filter(Boolean).join(' · '))}</div>
+          ${f.address || f.pincode ? `<div class="hr-meta">${esc([f.address, f.pincode].filter(Boolean).join(', '))}</div>` : ''}
+          ${f.notes ? `<div class="hr-meta">📝 ${esc(f.notes)}</div>` : ''}
+          <div class="hr-chips">${f.cls ? `<span class="hr-chip brand">Class ${esc(f.cls)}</span>` : ''}${f.keyAccount === 'Yes' ? '<span class="hr-chip brand">Key account</span>' : ''}
+            <span class="hr-chip">${R.contacts.length} contact${R.contacts.length === 1 ? '' : 's'}</span><span class="hr-chip">${R.visits.length} visit${R.visits.length === 1 ? '' : 's'}</span>
+            ${due.length ? `<span class="hr-chip ${due.some(m => dueCls(m.nextCal) === 'red') ? 'red' : 'warn'}">${due.length} machine${due.length > 1 ? 's' : ''} due</span>` : ''}
+            ${openFu.length ? `<span class="hr-chip warn">${openFu.length} open follow-up${openFu.length > 1 ? 's' : ''}</span>` : ''}
+            ${openSc.length ? `<span class="hr-chip red">${openSc.length} open service call${openSc.length > 1 ? 's' : ''}</span>` : ''}</div></div>
+        ${sec('contacts', '👥', 'Contacts', R.contacts.length, contactsHtml, o === 'contacts')}
+        ${sec('machines', '🩻', 'Machines & due dates', R.machines.length, machinesHtml, o === 'machines')}
+        ${sec('certs', '📜', 'Certificates', R.certificates.length, certHtml, o === 'certs')}
+        ${R.invoices ? sec('bills', '🧾', 'Bills / invoices', R.invoices.length, invHtml, o === 'bills') : ''}
+        ${sec('visits', '📷', 'Visits & photos', R.visits.length, visitHtml, o === 'visits')}
+        ${sec('fu', '📅', 'Follow-ups', R.followUps.length, fuHtml, o === 'fu')}
+        ${sec('sc', '🛠️', 'Service calls', R.serviceCalls.length, scHtml, o === 'sc')}
+        ${sec('tasks', '✅', 'Tasks', R.tasks.length, tkHtml, o === 'tasks')}
+        ${sec('tele', '📞', 'Telecaller calls', R.teleCalls.length, tcHtml, o === 'tele')}`;
+      body.querySelector('#hrAdd').onclick = () => form({});
+      body.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => form(R.contacts[+b.dataset.edit]));
+      body.querySelectorAll('[data-keep]').forEach(b => b.onclick = () => { const c = R.seenContacts[+b.dataset.keep]; form({name: c.name, phone: c.phone, source: 'From records'}); });
+      body.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+        const c = R.contacts[+b.dataset.del];
+        if(!confirm(`Remove ${c.name || c.phone} from ${R.facility.name}?`)) return;
+        const r = await apiCall({action:'removeContact', contactId: c.contactId});
+        if(!r || !r.success){ alert(errText(r)); return; }
+        load('contacts');
+      });
+    }
+    function form(c){
+      const box = body.querySelector('#hrForm'); body.querySelector('#hrAdd').style.display = 'none';
+      box.innerHTML = `<div class="hr-form"><b>${c.contactId ? 'Edit contact' : 'New contact'}</b>
+        <div class="hr-2"><div><label for="hcName">Name</label><input id="hcName" value="${esc(c.name || '')}" placeholder="Dr Ravi"></div>
+          <div><label for="hcRole">Role</label><select id="hcRole">${R.roles.map(r => `<option ${r === (c.role || '') ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div></div>
+        <div class="hr-2"><div><label for="hcPhone">Phone</label><input id="hcPhone" type="tel" value="${esc(c.phone || '')}" placeholder="98400 00000"></div>
+          <div><label for="hcWa">WhatsApp (if different)</label><input id="hcWa" type="tel" value="${esc(c.whatsapp || '')}"></div></div>
+        <div class="hr-2"><div><label for="hcDept">Department</label><input id="hcDept" value="${esc(c.dept || '')}" placeholder="ICU, OT, Lab…"></div>
+          <div><label for="hcMail">Email</label><input id="hcMail" type="email" value="${esc(c.email || '')}"></div></div>
+        <label for="hcNote">Note</label><input id="hcNote" value="${esc(c.note || '')}" placeholder="Best time to call, etc.">
+        <div class="hr-acts" style="margin-top:10px"><button type="button" class="call" id="hcSave">Save contact</button><button type="button" id="hcCancel">Cancel</button></div></div>`;
+      box.querySelector('#hcName').focus();
+      box.querySelector('#hcCancel').onclick = () => { box.innerHTML = ''; body.querySelector('#hrAdd').style.display = ''; };
+      box.querySelector('#hcSave').onclick = async e => {
+        const v = id => box.querySelector('#' + id).value.trim();
+        if(!v('hcName') && !v('hcPhone')){ alert('Enter a name or a phone number.'); return; }
+        e.target.disabled = true; e.target.textContent = 'Saving…';
+        const r = await ask({action:'saveContact', facId: R.facility.facId, contactId: c.contactId || '', source: c.source || '', name: v('hcName'), role: v('hcRole'),
+          phone: v('hcPhone'), whatsapp: v('hcWa'), dept: v('hcDept'), email: v('hcMail'), note: v('hcNote')});
+        if(!r || !r.success){ alert(errText(r)); e.target.disabled = false; e.target.textContent = 'Save contact'; return; }
+        load('contacts');
+      };
+    }
+    load();
+  }
+  window.tzHospRecord = openRecord;
+  // Every hospital name that opened "Full history" now opens this record.
+  window.fuHistory = name => openRecord({facility: name});
+})();
+</script>
+
 <!-- ============================================================
      BACK BUTTON + PHONE BOTTOM BAR
      - Every pop-up, tab change and admin page change adds a step to the
