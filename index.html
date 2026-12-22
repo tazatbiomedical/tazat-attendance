@@ -3915,6 +3915,7 @@ window.tazatTrackerInstall = function(T){
   }
 
   startLocationPinging = function(empId, empName){
+    if(window.tzAdminViewing && window.tzAdminViewing(empId)) return;   // admin only looking at this employee's screens
     var same = who && who.empId === empId;
     who = {empId: empId, empName: empName};
     Promise.resolve(T.start({empId: empId, empName: empName, apiUrl: API_URL}))
@@ -3981,6 +3982,7 @@ window.tazatTrackerInstall = function(T){
   }
 
   window.startLocationPinging = function(empId, empName){
+    if(window.tzAdminViewing && window.tzAdminViewing(empId)) return;   // admin only looking at this employee's screens
     who = {empId: empId, empName: empName};
     if(watcherId || starting) return;
     starting = true; last = null;
@@ -7010,7 +7012,10 @@ window.tazatTrackerInstall = function(T){
 
   // every request says which phone it came from
   const prevCall = apiCall;
-  apiCall = function(params){ return prevCall.apply(this, [Object.assign({deviceId}, params)].concat([].slice.call(arguments, 1))); };
+  apiCall = function(params){
+    // Admin looking at another employee's screens: never send this device's location as theirs.
+    if(params && params.action === 'logPing' && window.tzAdminViewing && window.tzAdminViewing(String(params.empId || ''))) return Promise.resolve({success: true, skipped: 'admin view'});
+    return prevCall.apply(this, [Object.assign({deviceId}, params)].concat([].slice.call(arguments, 1))); };
   const prevPost = apiPost;
   apiPost = function(payload){ return prevPost.apply(this, [Object.assign({deviceId}, payload)].concat([].slice.call(arguments, 1))); };
 
@@ -7159,6 +7164,7 @@ window.tazatTrackerInstall = function(T){
       if(adm !== wasAdm){
         if(adm) fillAv();
         else if(wasAdm){ // admin signed out: back to this device's own employee (or nobody)
+          if(typeof stopLocationPinging === 'function') try{ stopLocationPinging(); }catch(e){}   // no leftover location timer for a viewed employee
           const sel = $('empSelect');
           if(sel && sel.value && sel.value !== (me.status === 'Approved' ? me.empId : '')){
             sel.value = me.status === 'Approved' ? me.empId : '';
@@ -7171,6 +7177,7 @@ window.tazatTrackerInstall = function(T){
       markViewing();
     }
     window.tzApplyLock = applyLock;
+    window.tzAdminViewing = id => isAdm() && !!id && id !== (me.status === 'Approved' ? me.empId : '');
     setInterval(applyLock, 1500);
     document.addEventListener('visibilitychange', () => { if(!document.hidden && me.status !== 'Approved' && typeof roster !== 'undefined' && roster.length) refresh(); });
     window.tzDeviceRefresh = refresh;
@@ -8944,21 +8951,19 @@ window.tazatTrackerInstall = function(T){
       <div class="fp-note">${esc(nice(d.today))}${n ? ` · ${n} thing${n > 1 ? 's' : ''} on your plan today — see your Dashboard` : tele && d.callsDue ? ` · ${d.callsDue} call-backs due` : ''}</div>
       <div class="md-sec">Where are you working today?</div>
       <div class="md-chips">${chips(opts, where, 'w')}</div>
-      <div id="mdFieldBox" style="display:none"><label for="mdFirst">First place today</label><input id="mdFirst" placeholder="Type the hospital / clinic / lab"></div>
+      
       <div id="mdHomeBox" style="display:none"><label for="mdWhy">Why from home today? (your head sees this)</label><input id="mdWhy" maxlength="80" placeholder="e.g. Preparing quotations, unwell"></div>
       <div class="md-big"><button type="button" class="go" id="mdStart">Punch in</button></div>`);
     ov.dataset.lock = '1';
     const q = id => ov.querySelector('#' + id);
-    const showBoxes = () => { q('mdFieldBox').style.display = where === 'field' && !n ? '' : 'none'; q('mdHomeBox').style.display = where === 'home' ? '' : 'none'; };
+    const showBoxes = () => { q('mdHomeBox').style.display = where === 'home' ? '' : 'none'; };
     bindChips(ov, 'w', w => { where = w; showBoxes(); });
     showBoxes();
-    if(typeof tzFacPick === 'function') apiCall({action:'getFacilityPicker'}).then(r => { const L = r && r.facilities || []; tzFacPick(q('mdFirst'), {source: () => L, types: r && r.types, districts: r && r.districts, staffId: () => d.me.id, onAdded: f => L.push(f)}); });
     q('mdStart').onclick = () => {
       if(!where){ alert('Choose Field, Office or Work from home.'); return; }
       let type = 'Field';
       if(where === 'office') type = tele ? 'Telecalling' : 'Office';
       if(where === 'home'){ const why = q('mdWhy').value.trim(); if(!why){ alert('Write why you are working from home today.'); return; } type = ('Work From Home – ' + why).slice(0, 80); }
-      if(where === 'field' && !n){ const f = q('mdFirst').value.trim(); if(!f){ alert('Type the first place you are going to.'); return; } type = ('Field – ' + f).slice(0, 80); }
       ov.remove(); resolve(type);
       setTimeout(() => { if(tele && where === 'office') switchTab('calls'); else if(typeof tzShowDashboard === 'function') tzShowDashboard(); loadCard(); }, 600);
     };
