@@ -3238,7 +3238,7 @@ function employeeLoggedIn(){
 }
 
 function updateNav(){
-  const showAdmin = isAdminDevice() || navAdminRevealed || !employeeLoggedIn() || !!window.tzDevShowAdmin;
+  const showAdmin = true; // Admin tab always shown; opening it still needs the admin PIN
   const tabAdmin = document.getElementById('tabAdmin');
   tabAdmin.style.display = showAdmin ? '' : 'none';
   // If Admin was open and just got hidden, go back to Check-in.
@@ -5930,7 +5930,7 @@ window.tazatTrackerInstall = function(T){
         <div class="fd-body"><div class="fd-place">${esc(p.place || 'Visit')}</div>${p.note ? `<div class="fd-note">${esc(p.note)}</div>` : ''}
           ${p.revisit && F.canRevisits ? `<span class="fd-rv">Revisit · last ${esc(when(p.revisit.at))} by ${esc(p.revisit.by)}</span>` : ''}
           <div class="fd-acts">
-            ${F.canReact ? `<button type="button" class="${p.likedByMe ? 'liked' : ''}" data-like="${i}" aria-pressed="${p.likedByMe}">♥ ${p.likes}</button><button type="button" data-cm="${i}">Comments ${p.comments.length}</button>` : ''}
+            ${F.canReact ? `<button type="button" data-cm="${i}">Comments ${p.comments.length}</button>` : ''}
             <a href="https://wa.me/?text=${encodeURIComponent(`TAZAT visit: ${p.place} · ${p.empName} · ${when(p.at)}${p.photoUrl ? '\n' + view(p.photoUrl) : ''}`)}" target="_blank" rel="noopener">Share to WhatsApp</a>
             ${F.me.admin ? `<button type="button" data-hide="${i}">${p.hidden ? 'Unhide' : 'Hide'}</button>` : ''}
           </div>
@@ -5938,7 +5938,7 @@ window.tazatTrackerInstall = function(T){
             ${F.canReact ? `<div class="fd-cmtrow"><input placeholder="Write a comment" maxlength="300" aria-label="Comment"><button type="button" data-send="${i}">Send</button></div>` : ''}</div>
         </div></article>`).join('');
       const L = list;
-      $('fdList').querySelectorAll('[data-like]').forEach(b => b.onclick = () => react(L[+b.dataset.like], {type:'Like'}));
+      
       $('fdList').querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { const c = $('fdC' + b.dataset.cm); c.style.display = c.style.display === 'block' ? 'none' : 'block'; });
       $('fdList').querySelectorAll('[data-send]').forEach(b => b.onclick = () => { const t = b.previousElementSibling.value.trim(); if(t) react(L[+b.dataset.send], {type:'Comment', text:t}); });
       $('fdList').querySelectorAll('[data-hide]').forEach(b => b.onclick = async () => { const p = L[+b.dataset.hide]; const r = await apiCall({action:'hidePost', postId:p.postId, hide: p.hidden ? 'false' : 'true'}); if(!r || !r.success){ alert(err(r)); return; } load(); });
@@ -9805,6 +9805,31 @@ window.tazatTrackerInstall = function(T){
   window.addEventListener('load', () => setTimeout(() => { wrapTab(); wrapSec(); }, 0));
 })();
 </script>
+
+<style>
+/* ============================================================
+   BOARD STYLE add-on (Dec 2026 design board, "Old app, responsive").
+   Looks only: rounder cards, bigger main buttons, more room above the
+   phone's own bottom bar. No IDs, script or behaviour change.
+   ============================================================ */
+.appbar-inner{padding-top:14px;padding-bottom:12px;}
+.brand-logo{height:36px;width:auto;}
+.card{border-radius:22px;}
+.btn-in,.btn-out,#btnStartScan{min-height:56px;border-radius:18px;font-size:17px;font-weight:800;}
+.btn-in{box-shadow:0 6px 16px rgba(31,157,85,.28);}
+.emp-card{border-radius:18px;}
+.emp-card .avatar-circle{border:2px solid #fff;box-shadow:0 1px 3px rgba(16,24,40,.12);}
+.emp-card-link{font-size:12px;}
+.emp-card-id{font-size:11px;font-weight:800;}
+select,input,textarea{border-radius:14px;}
+@media (max-width:899px){
+  .tabs{padding:8px 8px calc(14px + env(safe-area-inset-bottom));gap:4px;}
+  .tab{flex:1 1 0;min-width:0;max-width:none;padding:8px 0 6px;border-radius:14px;min-height:52px;justify-content:center;font-size:10.5px;}
+  .tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  body{padding-bottom:calc(100px + env(safe-area-inset-bottom));}
+  .page{padding:16px 16px 0;}
+}
+</style>
 
 </body>
 </html>
